@@ -1,0 +1,105 @@
+name: Build & Release Bastion Host Agent
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0-beta.1)"
+        required: false
+        default: "v0.1.0-beta.1"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.asset }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: bastion-agent.exe
+            asset: bastion-agent-windows-x64.exe
+            archive: none
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bin: bastion-agent
+            asset: bastion-agent-macos-arm64.tar.gz
+            archive: targz
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            bin: bastion-agent
+            asset: bastion-agent-macos-x64.tar.gz
+            archive: targz
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            bin: bastion-agent
+            asset: bastion-agent-linux-x64.tar.gz
+            archive: targz
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            bin: bastion-agent
+            asset: bastion-agent-linux-arm64.tar.gz
+            archive: targz
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build bastion-agent (${{ matrix.target }})
+        run: cargo build -p bastion-agent --release --target ${{ matrix.target }}
+
+      - name: Package release asset (Windows raw exe)
+        if: matrix.archive == 'none'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${{ matrix.asset }}"
+
+      - name: Package release asset (tar.gz)
+        if: matrix.archive == 'targz'
+        shell: bash
+        run: |
+          mkdir -p dist stage
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "stage/${{ matrix.bin }}"
+          chmod +x "stage/${{ matrix.bin }}"
+          tar -czf "dist/${{ matrix.asset }}" -C stage "${{ matrix.bin }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: sha256sum bastion-agent-* > SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+          name: Bastion Host Agent ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+          generate_release_notes: true
+          files: release-assets/*

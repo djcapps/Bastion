@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bastion | Pair Your Machine in 15 Seconds</title>
+  <meta name="description" content="Download Bastion Host Agent for Windows, macOS, or Linux. Launch once, scan the QR code from Bastion Android, and control your workstation over pinned TLS 1.3." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void: #000000;
+      --glass: #0B0C0E;
+      --glass-2: #121418;
+      --hairline: #23262C;
+      --edge: #78808C;
+      --bone: #F2F4F8;
+      --steel: #9AA2AE;
+      --dim: #666E7A;
+      --online: #67C587;
+      --accent: #A0A8B4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { background: var(--void); color: var(--bone); }
+    body {
+      font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(640px 280px at 50% -60px, rgba(242,244,248,0.06), transparent 72%),
+        var(--void);
+      min-height: 100vh;
+      line-height: 1.55;
+      color: var(--bone);
+    }
+    .container { width: 100%; max-width: 980px; margin: 0 auto; padding: 26px 20px 72px; }
+    nav {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--hairline); padding-bottom: 16px; margin-bottom: 44px;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--bone); font-weight: 700; letter-spacing: 0.14em; font-size: 16px; }
+    .nav-links { display: flex; align-items: center; gap: 18px; font-size: 13.5px; }
+    .nav-links a { color: var(--steel); text-decoration: none; transition: color .15s; }
+    .nav-links a:hover { color: var(--bone); }
+
+    .hero { text-align: center; max-width: 720px; margin: 0 auto 38px; }
+    .pill-tag {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 12px; border-radius: 999px; font-size: 11.5px; letter-spacing: 0.1em;
+      text-transform: uppercase; background: var(--glass); border: 1px solid var(--hairline);
+      color: var(--steel); margin-bottom: 18px; font-weight: 600;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--online); box-shadow: 0 0 8px rgba(103,197,135,.6); }
+    h1 { font-size: clamp(32px, 5vw, 48px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.12; margin-bottom: 14px; }
+    .subtitle { color: var(--steel); font-size: 16.5px; max-width: 580px; margin: 0 auto; }
+
+    .download-card {
+      background: var(--glass); border: 1px solid var(--hairline); border-radius: 14px;
+      padding: 26px; margin-bottom: 24px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    }
+    .os-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+    .os-tab {
+      background: var(--glass-2); color: var(--steel); border: 1px solid var(--hairline);
+      border-radius: 999px; padding: 7px 15px; font-size: 13px; font-weight: 600;
+      cursor: pointer; font-family: inherit; transition: all .15s;
+    }
+    .os-tab:hover { color: var(--bone); border-color: var(--edge); }
+    .os-tab.active { background: #191C22; color: var(--bone); border-color: var(--edge); }
+
+    .dl-main {
+      display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center;
+      padding-bottom: 20px; border-bottom: 1px solid var(--hairline);
+    }
+    @media (max-width: 680px) { .dl-main { grid-template-columns: 1fr; } }
+    .dl-title { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+    .dl-meta { font-family: "JetBrains Mono", monospace; font-size: 12.5px; color: var(--dim); }
+    .btn-primary {
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      background: var(--bone); color: #000000; text-decoration: none;
+      border-radius: 10px; padding: 13px 22px; font-weight: 700; font-size: 14.5px;
+      transition: background .15s, transform .1s; white-space: nowrap;
+    }
+    .btn-primary:hover { background: #DDE2EA; }
+    .btn-primary:active { transform: translateY(1px); }
+
+    .oneliner-wrap { margin-top: 18px; }
+    .overline { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); font-weight: 600; margin-bottom: 8px; }
+    .cmd-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      background: #050607; border: 1px solid var(--hairline); border-radius: 9px;
+      padding: 11px 14px; font-family: "JetBrains Mono", monospace; font-size: 13px; color: var(--bone);
+    }
+    .cmd-box code { overflow-x: auto; white-space: nowrap; }
+    .btn-copy {
+      background: var(--glass-2); color: var(--bone); border: 1px solid var(--hairline);
+      border-radius: 7px; padding: 6px 12px; font-size: 12px; font-weight: 600;
+      cursor: pointer; font-family: inherit; flex-shrink: 0;
+    }
+    .btn-copy:hover { border-color: var(--edge); }
+    .secondary-links {
+      margin-top: 14px; display: flex; flex-wrap: wrap; gap: 16px;
+      font-family: "JetBrains Mono", monospace; font-size: 12px;
+    }
+    .secondary-links a { color: var(--steel); text-decoration: none; }
+    .secondary-links a:hover { color: var(--bone); text-decoration: underline; }
+
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 26px 0 30px; }
+    @media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
+    .step-card {
+      background: var(--glass); border: 1px solid var(--hairline); border-radius: 12px;
+      padding: 18px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .step-num {
+      font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--accent);
+      letter-spacing: 0.12em; font-weight: 600;
+    }
+    .step-card h3 { font-size: 16px; font-weight: 600; }
+    .step-card p { font-size: 13.5px; color: var(--steel); }
+
+    .specs {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;
+      background: var(--glass); border: 1px solid var(--hairline); border-radius: 12px; padding: 20px;
+    }
+    @media (max-width: 680px) { .specs { grid-template-columns: 1fr; } }
+    .spec-item strong { display: block; font-size: 14px; margin-bottom: 3px; }
+    .spec-item span { font-size: 13px; color: var(--steel); }
+
+    footer {
+      margin-top: 42px; padding-top: 18px; border-top: 1px solid var(--hairline);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+      font-size: 12.5px; color: var(--dim);
+    }
+    footer a { color: var(--steel); text-decoration: none; }
+    footer a:hover { color: var(--bone); }
+  </style>
+</head>
+<body>
+<div class="container">
+  <nav>
+    <a class="brand" href="./">
+      <svg width="26" height="26" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <path d="M12 10h10v10h6V10h8v10h6V10h10v28L32 56 12 38V10z" fill="#F2F4F8"/>
+        <path d="M22 28l8 6-8 6" stroke="#000" stroke-width="4.2" stroke-linecap="square"/>
+        <rect x="34" y="38" width="10" height="4" fill="#78808C"/>
+      </svg>
+      <span>BASTION</span>
+    </a>
+    <div class="nav-links">
+      <a id="navReleases" href="#download">Releases</a>
+      <a href="./privacy.html">Privacy</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <div class="pill-tag"><span class="dot"></span><span id="releaseBadge">BASTION HOST AGENT · ZERO-CONFIG QR PAIRING</span></div>
+    <h1>Link your machine to Bastion with one QR scan.</h1>
+    <p class="subtitle">
+      Single native Rust binary for Windows, macOS, and Linux. Download, launch, scan the QR code that pops up in your browser, and get instant pinned TLS 1.3 terminals and live hardware telemetry on Android.
+    </p>
+  </section>
+
+  <section class="download-card" id="download">
+    <div class="os-tabs" role="tablist">
+      <button class="os-tab active" data-os="windows" onclick="selectOs('windows')">Windows (x64)</button>
+      <button class="os-tab" data-os="macos-arm64" onclick="selectOs('macos-arm64')">macOS (Apple Silicon)</button>
+      <button class="os-tab" data-os="macos-x64" onclick="selectOs('macos-x64')">macOS (Intel)</button>
+      <button class="os-tab" data-os="linux-x64" onclick="selectOs('linux-x64')">Linux (x64)</button>
+      <button class="os-tab" data-os="linux-arm64" onclick="selectOs('linux-arm64')">Linux (ARM64)</button>
+    </div>
+
+    <div class="dl-main">
+      <div>
+        <div class="dl-title" id="dlTitle">Bastion Host Agent for Windows</div>
+        <div class="dl-meta" id="dlMeta">Portable single .exe · Double-click to open QR pairing dashboard · No admin required</div>
+      </div>
+      <a class="btn-primary" id="dlBtn" href="#">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span id="dlBtnLabel">Download for Windows</span>
+      </a>
+    </div>
+
+    <div class="oneliner-wrap">
+      <div class="overline" id="cmdLabel">Or install &amp; auto-start in one command (PowerShell)</div>
+      <div class="cmd-box">
+        <code id="cmdText">irm https://djcapps.github.io/bastion/install.ps1 | iex</code>
+        <button class="btn-copy" id="copyBtn" onclick="copyCmd()">Copy</button>
+      </div>
+      <div class="secondary-links">
+        <a id="allReleasesLink" href="#">All GitHub Releases</a>
+        <a id="checksumsLink" href="#">SHA256SUMS.txt</a>
+        <a id="sourceLink" href="#">Source Code</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="steps">
+    <div class="step-card">
+      <div class="step-num">STEP 01</div>
+      <h3>Download &amp; Launch</h3>
+      <p>Double-click <code>bastion-agent</code> (or run the 1-line installer). It starts silently on port <code>9842</code> and opens your local Black Glass pairing page.</p>
+    </div>
+    <div class="step-card">
+      <div class="step-num">STEP 02</div>
+      <h3>Scan the QR Code</h3>
+      <p>Open <strong>Bastion</strong> on Android, tap <strong>+ Add host → Scan QR code</strong>, and point your camera at the crisp QR on your screen.</p>
+    </div>
+    <div class="step-card">
+      <div class="step-num">STEP 03</div>
+      <h3>Enable Start on Boot</h3>
+      <p>Click <strong>Install &amp; Start on Boot</strong> inside the pairing dashboard so your workstation stays reachable over LAN and Tailscale automatically.</p>
+    </div>
+  </section>
+
+  <section class="specs">
+    <div class="spec-item">
+      <strong>Direct Pinned TLS 1.3 + Ed25519</strong>
+      <span>Zero cloud relay. Your Android device generates a hardware Keystore Ed25519 key and pins your PC's SHA-256 certificate fingerprint during QR scan.</span>
+    </div>
+    <div class="spec-item">
+      <strong>Automatic LAN + Tailscale Failover</strong>
+      <span>Bastion races your local LAN IP and Tailscale VPN IP in parallel so switching from Wi-Fi to 5G reconnects seamlessly.</span>
+    </div>
+    <div class="spec-item">
+      <strong>Native Shells &amp; Tab Completion</strong>
+      <span>Full ConPTY PowerShell, pwsh, CMD, WSL2, bash, and zsh with remote <code>TabExpansion2</code> completion and live GPU/CPU/RAM/UPS telemetry.</span>
+    </div>
+    <div class="spec-item">
+      <strong>Loopback-Only Desktop Dashboard</strong>
+      <span>The local QR portal binds strictly to <code>127.0.0.1</code> with CSRF protection. Revoke paired phones or regenerate tokens anytime in one click.</span>
+    </div>
+  </section>
+
+  <footer>
+    <span>Bastion: zero-config homelab &amp; workstation command deck.</span>
+    <div style="display:flex;gap:16px">
+      <a href="./privacy.html">Privacy Policy</a>
+      <a id="footerGitHub" href="#">GitHub</a>
+    </div>
+  </footer>
+</div>
+
+<script>
+  // Auto-detect GitHub owner/repo when hosted on https://<owner>.github.io/<repo>/
+  // Override DEFAULT_REPO if using a custom domain.
+  const DEFAULT_REPO = "djcapps/bastion";
+
+  function detectRepo() {
+    const h = window.location.hostname;
+    if (h.endsWith(".github.io")) {
+      const owner = h.replace(/\.github\.io$/, "");
+      const seg = window.location.pathname.split("/").filter(Boolean)[0];
+      if (owner && seg) return `${owner}/${seg}`;
+    }
+    return DEFAULT_REPO;
+  }
+
+  function detectSiteOrigin() {
+    if (window.location.protocol.startsWith("http")) {
+      const base = window.location.href.split("#")[0].split("?")[0].replace(/index\.html$/, "");
+      return base.endsWith("/") ? base : base + "/";
+    }
+    const [owner, repo] = detectRepo().split("/");
+    return `https://${owner}.github.io/${repo}/`;
+  }
+
+  const REPO = detectRepo();
+  const SITE = detectSiteOrigin();
+  const RELEASES_BASE = `https://github.com/${REPO}/releases/latest/download`;
+  const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
+  const SOURCE_PAGE = `https://github.com/${REPO}`;
+
+  const PLATFORMS = {
+    "windows": {
+      title: "Bastion Host Agent for Windows (x64)",
+      meta: "Single portable .exe (~8 MB) · Double-click to open QR pairing dashboard · Windows 10/11",
+      btn: "Download for Windows (.exe)",
+      asset: "bastion-agent-windows-x64.exe",
+      cmdLabel: "Or install & auto-start in one PowerShell command",
+      cmd: `irm ${SITE}install.ps1 | iex`
+    },
+    "macos-arm64": {
+      title: "Bastion Host Agent for macOS (Apple Silicon)",
+      meta: "Native arm64 binary · LaunchAgent auto-start · macOS 13+",
+      btn: "Download for macOS (arm64)",
+      asset: "bastion-agent-macos-arm64.tar.gz",
+      cmdLabel: "Or install & auto-start in one Terminal command",
+      cmd: `curl -fsSL ${SITE}install.sh | sh`
+    },
+    "macos-x64": {
+      title: "Bastion Host Agent for macOS (Intel)",
+      meta: "Native x86_64 binary · LaunchAgent auto-start · macOS 13+",
+      btn: "Download for macOS (Intel)",
+      asset: "bastion-agent-macos-x64.tar.gz",
+      cmdLabel: "Or install & auto-start in one Terminal command",
+      cmd: `curl -fsSL ${SITE}install.sh | sh`
+    },
+    "linux-x64": {
+      title: "Bastion Host Agent for Linux (x86_64)",
+      meta: "Static musl/glibc binary · systemd --user auto-start · Ubuntu, Debian, Arch, Fedora",
+      btn: "Download for Linux (x64)",
+      asset: "bastion-agent-linux-x64.tar.gz",
+      cmdLabel: "Or install & auto-start in one shell command",
+      cmd: `curl -fsSL ${SITE}install.sh | sh`
+    },
+    "linux-arm64": {
+      title: "Bastion Host Agent for Linux (ARM64)",
+      meta: "Native aarch64 binary · Raspberry Pi 4/5, ARM servers & mini-rack nodes",
+      btn: "Download for Linux (ARM64)",
+      asset: "bastion-agent-linux-arm64.tar.gz",
+      cmdLabel: "Or install & auto-start in one shell command",
+      cmd: `curl -fsSL ${SITE}install.sh | sh`
+    }
+  };
+
+  let assetMap = {};
+  let currentOs = "windows";
+
+  function selectOs(osKey) {
+    currentOs = osKey;
+    const p = PLATFORMS[osKey] || PLATFORMS.windows;
+    document.querySelectorAll(".os-tab").forEach(b => b.classList.toggle("active", b.dataset.os === osKey));
+    document.getElementById("dlTitle").textContent = p.title;
+    document.getElementById("dlMeta").textContent = p.meta;
+    document.getElementById("dlBtnLabel").textContent = p.btn;
+    document.getElementById("dlBtn").href = assetMap[p.asset] || `${RELEASES_BASE}/${p.asset}`;
+    document.getElementById("cmdLabel").textContent = p.cmdLabel;
+    document.getElementById("cmdText").textContent = p.cmd;
+  }
+
+  function detectVisitorOs() {
+    const ua = (navigator.userAgent || "").toLowerCase();
+    const plat = (navigator.platform || "").toLowerCase();
+    if (ua.includes("win") || plat.includes("win")) return "windows";
+    if (ua.includes("mac") || plat.includes("mac")) return "macos-arm64";
+    if (ua.includes("aarch64") || ua.includes("arm64")) return "linux-arm64";
+    if (ua.includes("linux")) return "linux-x64";
+    return "windows";
+  }
+
+  async function copyCmd() {
+    const txt = document.getElementById("cmdText").textContent;
+    try {
+      await navigator.clipboard.writeText(txt);
+      const b = document.getElementById("copyBtn");
+      b.textContent = "Copied";
+      setTimeout(() => b.textContent = "Copy", 1800);
+    } catch {}
+  }
+
+  // Wire repository links
+  document.getElementById("navReleases").href = RELEASES_PAGE;
+  document.getElementById("allReleasesLink").href = RELEASES_PAGE;
+  document.getElementById("checksumsLink").href = `${RELEASES_BASE}/SHA256SUMS.txt`;
+  document.getElementById("sourceLink").href = SOURCE_PAGE;
+  document.getElementById("footerGitHub").href = SOURCE_PAGE;
+
+  selectOs(detectVisitorOs());
+
+  // Dynamically hydrate latest GitHub Release tag & exact asset URLs when published
+  if (!REPO.startsWith("YOUR_GITHUB_USER")) {
+    fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
+      .then(r => r.ok ? r.json() : null)
+      .then(rel => {
+        if (!rel || !rel.tag_name) return;
+        document.getElementById("releaseBadge").textContent = `BASTION AGENT ${rel.tag_name.toUpperCase()} · ZERO-CONFIG QR PAIRING`;
+        (rel.assets || []).forEach(a => { assetMap[a.name] = a.browser_download_url; });
+        selectOs(currentOs);
+      })
+      .catch(() => {});
+  }
+</script>
+</body>
+</html>

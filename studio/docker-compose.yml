@@ -1,0 +1,29 @@
+services:
+  bastion-studio:
+    build: .
+    container_name: bastion-studio
+    restart: unless-stopped
+    ports:
+      - "9843:9843"
+    environment:
+      BASTION_STUDIO_DATA: /data
+      BASTION_STUDIO_PORT: 9843
+      BASTION_BAKE_THREADS: 8
+      # Optional Stage-1 fallback API keys (when DJ-WKS2 GPU worker is asleep)
+      TRIPO_API_KEY: ${TRIPO_API_KEY:-}
+      MESHY_API_KEY: ${MESHY_API_KEY:-}
+    volumes:
+      - bastion_studio_data:/data
+    # Hardened VM/container sandbox isolation
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 4g
+    cpus: "4.0"
+
+volumes:
+  bastion_studio_data:

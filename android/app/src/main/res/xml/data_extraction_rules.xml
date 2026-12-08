@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- Never back up private Ed25519 keys or host credentials to Google Drive -->
+        <exclude domain="sharedpref" path="bastion_prefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="bastion_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>
