@@ -18,6 +18,12 @@ pub async fn collect_snapshot() -> HostSnapshot {
     snap
 }
 
+pub async fn authenticated_snapshot() -> HostSnapshot {
+    let (mut host, cluster) = tokio::join!(collect_snapshot(), crate::proxmox::snapshot());
+    host.proxmox = cluster;
+    host
+}
+
 fn empty_snapshot() -> HostSnapshot {
     let os = crate::host_os::current();
     HostSnapshot {
@@ -36,6 +42,7 @@ fn empty_snapshot() -> HostSnapshot {
         gpus: Vec::new(),
         disks: Vec::new(),
         ups: None,
+        proxmox: None,
         shells: Vec::new(),
         harnesses: Vec::new(),
         runtimes: Vec::new(),
@@ -95,6 +102,7 @@ fn collect_sync() -> HostSnapshot {
         gpus,
         disks,
         ups,
+        proxmox: None,
         shells,
         harnesses,
         runtimes,

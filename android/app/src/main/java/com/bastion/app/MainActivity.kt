@@ -207,22 +207,23 @@ private fun BastionAppRoot(
     }
 
     // Coalesce telemetry changes while the encrypted host store is waiting for a retry.
-    val pendingOs = remember { mutableMapOf<String, ReportedOs>() }
-    fun recordSnapshot(hostId: String, json: JSONObject, saveOs: Boolean = true) {
+    val pendingProfiles = remember { mutableMapOf<String, SavedHost>() }
+    fun recordSnapshot(hostId: String, json: JSONObject, saveProfile: Boolean = true) {
         val snapshot = HostSnapshotData.fromJson(json)
         snapshots[hostId] = snapshot
-        val reported = snapshot.reportedOs ?: return
-        if (!saveOs) return
+        if (!saveProfile) return
         val current = hosts.find { it.id == hostId } ?: return
-        if (hostId !in pendingOs && current.reportedOs == reported) return
-        if (pendingOs.put(hostId, reported) != null) return
+        val next = snapshot.updateSavedDetails(pendingProfiles[hostId] ?: current)
+        if (hostId !in pendingProfiles && next == current) return
+        if (pendingProfiles.put(hostId, next) != null) return
         changeHosts({ entries ->
-            entries.map { if (it.id == hostId) it.copy(reportedOs = pendingOs.getValue(hostId)) else it }
-        }) { pendingOs.remove(hostId) }
+            val details = pendingProfiles.getValue(hostId)
+            entries.map { if (it.id == hostId) it.copy(reportedOs = details.reportedOs, clusterName = details.clusterName) else it }
+        }) { pendingProfiles.remove(hostId) }
     }
 
     fun finishPair(host: SavedHost) {
-        val paired = host.copy(reportedOs = snapshots[host.id]?.reportedOs ?: host.reportedOs)
+        val paired = snapshots[host.id]?.updateSavedDetails(host) ?: host
         changeHosts({ entries -> entries.withPairing(paired) }) {
             if (store.setupPending) closeSetupGuide()
             selectedHostId = paired.withExistingProfile(hosts).id
@@ -292,7 +293,7 @@ private fun BastionAppRoot(
                 appearance.noteSeen(host.id)
                 val snapObj = resp.optJSONObject("snapshot")
                 if (snapObj != null) {
-                    recordSnapshot(host.id, snapObj, saveOs = pairToken == null)
+                    recordSnapshot(host.id, snapObj, saveProfile = pairToken == null)
                 }
                 syncLocalShellHosts()
                 onDone?.invoke(true, null)

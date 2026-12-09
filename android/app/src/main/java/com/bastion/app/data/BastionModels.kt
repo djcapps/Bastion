@@ -37,6 +37,7 @@ data class SavedHost(
     val knownHarnesses: List<String> = emptyList(),
     val knownRuntimes: List<String> = emptyList(),
     val reportedOs: ReportedOs? = null,
+    val clusterName: String? = null,
 ) {
     fun endpoints(): List<String> = listOfNotNull(tailscaleIp, lanIp).filter { it.isNotBlank() }
 
@@ -53,6 +54,7 @@ data class SavedHost(
         put("os", os)
         put("os_id", reportedOs?.id)
         put("os_name", reportedOs?.name)
+        put("cluster_name", clusterName)
         put("cpu_summary", cpuSummary ?: "")
         if (ramGb != null) put("ram_gb", ramGb)
         put("known_gpus", JSONArray(knownGpus))
@@ -78,6 +80,7 @@ data class SavedHost(
                 macs = readStrList(o, "macs"),
                 os = o.optString("os", "unknown"),
                 reportedOs = ReportedOs.fromJson(o),
+                clusterName = (o.opt("cluster_name") as? String)?.takeIf { it.isNotBlank() },
                 cpuSummary = o.optString("cpu_summary").takeIf { it.isNotBlank() && it != "null" },
                 ramGb = if (o.has("ram_gb") && !o.isNull("ram_gb")) o.optInt("ram_gb").takeIf { it > 0 } else null,
                 knownGpus = readStrList(o, "known_gpus"),
@@ -144,8 +147,11 @@ data class HostSnapshotData(
     val ups: UpsTelemetry?,
     val shells: List<ShellOption>,
     val harnesses: List<HarnessOption>,
-    val defaultCwd: String
+    val defaultCwd: String,
+    val proxmox: ProxmoxInventory? = null
 ) {
+    fun updateSavedDetails(host: SavedHost) = host.copy(reportedOs = reportedOs ?: host.reportedOs, clusterName = proxmox?.name)
+
     fun computedStatus(): HostStatus {
         val hotGpu = gpus.any { it.tempC >= 85 }
         val warnGpu = gpus.any { it.tempC >= 75 }
@@ -231,7 +237,8 @@ data class HostSnapshotData(
                 ups = ups,
                 shells = shells,
                 harnesses = harnesses,
-                defaultCwd = o.optString("default_cwd", "")
+                defaultCwd = o.optString("default_cwd", ""),
+                proxmox = o.optJSONObject("proxmox")?.let(ProxmoxInventory::fromJson)
             )
         }
     }

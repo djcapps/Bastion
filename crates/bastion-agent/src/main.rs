@@ -3,6 +3,7 @@ mod gpu;
 mod config;
 mod host_os;
 mod portal;
+mod proxmox;
 mod pty;
 mod service;
 mod telemetry;
@@ -376,7 +377,7 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor, pty_mgr: Arc<p
             return Ok(());
         }
         Ok(owner) => {
-            let snap = telemetry::collect_snapshot().await;
+            let snap = telemetry::authenticated_snapshot().await;
             let ok = ServerMsg::AuthOk {
                 host_name: snap.host_name.clone(),
                 snapshot: snap,
@@ -410,7 +411,7 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor, pty_mgr: Arc<p
         interval.tick().await;
         loop {
             interval.tick().await;
-            let snapshot = telemetry::collect_snapshot().await;
+            let snapshot = telemetry::authenticated_snapshot().await;
             if snap_tx.send(ServerMsg::Snapshot { snapshot }).is_err() {
                 break;
             }
@@ -501,7 +502,7 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor, pty_mgr: Arc<p
             ClientMsg::RequestSnapshot => {
                 let tx = out_tx.clone();
                 tokio::spawn(async move {
-                    let snapshot = telemetry::collect_snapshot().await;
+                    let snapshot = telemetry::authenticated_snapshot().await;
                     let _ = tx.send(ServerMsg::Snapshot { snapshot });
                 });
             }

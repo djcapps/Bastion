@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Workstation examples | Bastion</title>
-  <meta name="description" content="Watch Qwen run on a workstation, check Windows and Fedora, and read a PowerShell hardware report from an Android phone.">
+  <title>Homelab examples | Bastion</title>
+  <meta name="description" content="See which Proxmox node runs a VM, watch Qwen answer a question, and check a Windows or Fedora workstation from an Android phone.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -17,6 +17,9 @@
     nav img { display: block; }
     nav a, footer a { display: inline-flex; align-items: center; min-height: 44px; }
     nav a { padding-bottom: 12px; }
+    .examples-heading { padding: 30px 0 0; }
+    .examples-nav { justify-content: start; flex-wrap: wrap; gap: 0 1.2rem; margin-top: 6px; }
+    .examples-nav a { padding: 0; }
     a { color: #e0e4eb; text-underline-offset: .2em; }
     a:hover { color: #fff; }
     :focus-visible { outline: 2px solid #9a96d6; outline-offset: 4px; }
@@ -37,11 +40,13 @@
     .still img, video { display: block; width: 100%; height: auto; border: 1px solid #34383e; border-radius: 4px; background: #090a0c; }
     video { max-height: 75vh; object-fit: contain; }
     figcaption { margin-top: 10px; color: #b8bec7; }
+    figcaption:first-child { margin: 0 0 10px; }
     figcaption h3 { color: #f2f4f8; margin-bottom: 5px; }
     .recording figcaption { font-size: .92rem; }
     .recording figcaption a { display: inline-block; padding-block: 8px; }
     .report { display: grid; grid-template-columns: minmax(0, .68fr) minmax(0, 1fr); align-items: start; gap: 28px; }
     .report .still { max-width: 564px; }
+    .cluster-summary { margin-bottom: 22px; }
     footer { padding-top: 10px; display: flex; flex-wrap: wrap; gap: 20px; }
     @media (max-width: 660px) {
       .container { padding: 14px 16px 32px; }
@@ -58,8 +63,37 @@
     <a href="./#download">Downloads and setup</a>
   </nav>
   <main>
+    <header class="examples-heading">
+      <h1>Homelab examples</h1>
+      <nav class="examples-nav" aria-label="On this page">
+        <a href="#proxmox">Proxmox</a><a href="#qwen">Qwen</a><a href="#workstations">Workstations</a><a href="#powershell">PowerShell</a>
+      </nav>
+    </header>
+    <section id="proxmox" aria-labelledby="proxmox-heading">
+      <h2 id="proxmox-heading">See which node runs each Proxmox guest</h2>
+      <p class="intro">One paired server reads the cluster inventory using a read-only API token. Tap the cluster card to see VMs and LXC containers grouped by node, with each guest's ID and status.</p>
+      <div class="report">
+        <div>
+          <figure class="cluster-summary">
+            <a class="still" href="media/proxmox-live.webp" aria-label="Open the live Cloyster summary from the Fold">
+              <img src="media/proxmox-live.webp" width="1142" height="194" alt="The Cloyster cluster card on a Galaxy Z Fold reports 3 nodes, 8 VMs, and 6 containers">
+            </a>
+            <figcaption>Cloyster on a Galaxy Z Fold, connected through its headless server.</figcaption>
+          </figure>
+          <h3>Pair a headless server</h3>
+          <p class="intro">Open an SSH session to the server from a computer. Start the Bastion agent there and scan the QR code in the SSH window with your phone. An already-paired server can use the same pairing for the cluster.</p>
+          <a href="https://github.com/djcapps/Bastion/blob/main/docs/proxmox.md">Set up the Proxmox connection</a>
+        </div>
+        <figure>
+          <figcaption>Expanded Android view with example data. VM 220 is a stopped template.</figcaption>
+          <a class="still" href="media/proxmox-inventory.webp" aria-label="Open the full-size Proxmox inventory example">
+            <img src="media/proxmox-inventory.webp" width="1152" height="1240" alt="Bastion groups three VMs and two LXC containers by node, with guest IDs and running or stopped status">
+          </a>
+        </figure>
+      </div>
+    </section>
     <section id="qwen" aria-labelledby="qwen-heading">
-      <h1 id="qwen-heading">Run Qwen from your phone</h1>
+      <h2 id="qwen-heading">Run Qwen from your phone</h2>
       <p class="intro">A Windows workstation loads Qwen across an RTX 5090 and an RTX 4090. From PowerShell on the phone, its owner asks how the system is doing.</p>
       <div class="recording">
         <figure>

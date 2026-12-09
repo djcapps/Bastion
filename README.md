@@ -15,6 +15,21 @@ Bastion lets you check disk space, watch GPU usage, and open a shell on your wor
 
 [Full-size screenshots and video player](https://djcapps.github.io/Bastion/examples.html)
 
+### Check a Proxmox cluster from one paired host
+
+One headless P920 gives this Fold a view of the whole Cloyster cluster. The card below is a live capture from the phone. Tap **View guests** to see which node owns each VM or LXC container, whether it's running, and its VMID. If a guest migrates, it moves to its new node on the next refresh.
+
+<a href="https://djcapps.github.io/Bastion/examples.html#proxmox"><img src="docs/media/proxmox-live.webp" alt="Cloyster on the Fold: 3 nodes, 8 VMs and 6 containers. View guests opens the inventory." width="680"></a>
+
+<details>
+<summary>See the expanded guest list with example hosts</summary>
+
+<a href="docs/media/proxmox-inventory.webp"><img src="docs/media/proxmox-inventory.webp" alt="Three sample nodes with running VMs and LXC containers, guest IDs and a stopped Debian VM template" width="470"></a>
+
+</details>
+
+The 1.1 source build adds this view to the Android app and host agent. The agent keeps the read-only Proxmox token on the paired server. [See the guest list](https://djcapps.github.io/Bastion/examples.html#proxmox) · [Set up a headless server](docs/proxmox.md)
+
 ### Windows and Fedora
 
 The same Galaxy Z Fold is connected to both machines. On the Windows 11 desktop, you can check VRAM and temperature for the RTX 5090 and RTX 4090, then open PowerShell. On the Fedora Linux 44 laptop, you can check free space on `/`, see the RTX 4090 Laptop GPU, and open Bash.
@@ -43,6 +58,8 @@ This screenshot from the Fold catches Qwen3.8 Flash-Next at 65%, loading on the 
 On a trusted LAN, connect directly. For remote access, join the same Tailscale network on both devices before pairing. [Get Tailscale](https://tailscale.com/download) · [See the setup screen](docs/media/workstation-setup.webp)
 
 After pairing, tap the host's ASCII logo for its operating system, processor, and installed memory. A disconnected shell can be resumed while the agent still has the process. The phone's **Local console** includes DNS lookup, TCP checks, and Wake-on-LAN. [Browse the distro logos](docs/media/distro-ascii.webp)
+
+**Headless server?** In an SSH session from another computer, run `./bastion-agent serve --pair --no-browser` and scan the QR code printed in that terminal. On a server already running the agent, use `bastion-agent pair` as the service account to print a fresh code. With the 1.1 agent and Android app, one paired machine can also show the VMs and containers across a Proxmox cluster. [Set up a cluster view](docs/proxmox.md)
 
 ## Pairing and updates
 

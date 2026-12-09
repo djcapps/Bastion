@@ -262,6 +262,39 @@ pub enum HarnessKind {
     HttpApi,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProxmoxCluster {
+    pub name: String,
+    pub status: ProxmoxStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    pub nodes: Vec<ProxmoxNode>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProxmoxStatus {
+    Loading,
+    Ready,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProxmoxNode {
+    pub name: String,
+    pub status: String,
+    pub guests: Vec<ProxmoxGuest>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProxmoxGuest {
+    pub vmid: u32,
+    pub name: String,
+    pub kind: String,
+    pub status: String,
+    pub template: bool,
+}
+
 /// Live telemetry + capability snapshot streamed periodically by `bastion-agent`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HostSnapshot {
@@ -282,6 +315,8 @@ pub struct HostSnapshot {
     pub gpus: Vec<GpuInfo>,
     pub disks: Vec<DiskInfo>,
     pub ups: Option<UpsInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxmox: Option<ProxmoxCluster>,
     pub shells: Vec<ShellInfo>,
     pub harnesses: Vec<HarnessInfo>,
     #[serde(default)]
@@ -446,6 +481,8 @@ mod tests {
         })).unwrap();
         assert_eq!(snapshot.os_name, "Arch Linux");
         assert_eq!(snapshot.os_id, None);
+        assert!(snapshot.proxmox.is_none());
+        assert!(serde_json::to_value(&snapshot).unwrap().get("proxmox").is_none());
     }
 
     #[test]

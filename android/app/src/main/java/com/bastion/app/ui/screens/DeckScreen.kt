@@ -174,6 +174,10 @@ fun DeckScreen(
                     }
                 }, enabled = (!busy && !online) || (online && (resumeAvailable || !snap?.shells.isNullOrEmpty())),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = BastionShapes.RadiusSm) { Text(primary) }
+                val clusterName = if (snap == null) host.clusterName else snap.proxmox?.name
+                if (clusterName != null) key(host.id) {
+                    ProxmoxClusterCard(clusterName, host.name, snap?.proxmox, online, busy) { onConnectHost(host) }
+                }
                 if (snap != null) {
                     if (snap.shells.isNotEmpty() || snap.harnesses.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
