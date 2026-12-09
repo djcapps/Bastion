@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 240" width="960" height="240" role="img" aria-labelledby="title desc">
+  <title id="title">Bastion</title>
+  <desc id="desc">The Bastion shield and wordmark beside battlements spelling Bastion in Braille.</desc>
+  <rect width="960" height="240" fill="#000000" />
+  <g transform="translate(48 65)">
+    <path fill="#F2F1F8" fill-rule="evenodd" d="M0,0 L20,0 L20,15 L35,15 L35,0 L55,0 L55,15 L70,15 L70,0 L90,0 L90,65 L45,110 L0,65 Z M15,30 L30,30 L50,50 L30,70 L15,70 L35,50 Z M50,60 L75,60 L75,70 L50,70 Z" />
+    <path fill="#7E7BB8" d="M50,60 L75,60 L75,70 L50,70 Z" />
+    <path fill="#F2F1F8" fill-rule="evenodd" d="M152.243,27.05 L126,27.05 L126,73.05 L156.243,73.05 L164,65.293 L164,54.807 L157.243,48.05 L160,45.293 L160,34.807 Z M154,37.293 L154,42.807 L149.757,47.05 L147,47.05 L132,47.05 L132,33.05 L149.757,33.05 Z M158,57.293 L158,62.807 L153.757,67.05 L132,67.05 L132,53.05 L147,53.05 L152.243,53.05 L153.757,53.05 Z M185.757,27.05 L176,36.807 L176,73.05 L182,73.05 L182,57.05 L208,57.05 L208,73.05 L214,73.05 L214,36.807 L204.243,27.05 Z M182,51.05 L182,39.293 L188.243,33.05 L201.757,33.05 L208,39.293 L208,51.05 Z M233.757,53.05 L253.757,53.05 L258,57.293 L258,60.807 L251.757,67.05 L238.243,67.05 L231.121,59.929 L226.879,64.171 L235.757,73.05 L254.243,73.05 L264,63.293 L264,54.807 L256.243,47.05 L236.243,47.05 L232,42.807 L232,39.293 L238.243,33.05 L251.757,33.05 L258.879,40.171 L263.121,35.929 L254.243,27.05 L235.757,27.05 L226,36.807 L226,45.293 Z M291,73.05 L297,73.05 L297,33.05 L313,33.05 L313,27.05 L275,27.05 L275,33.05 L291,33.05 Z M324,73.05 L330,73.05 L330,27.05 L324,27.05 Z M352.757,73.05 L371.243,73.05 L381,63.293 L381,36.807 L371.243,27.05 L370,27.05 L354,27.05 L352.757,27.05 L343,36.807 L343,63.293 Z M355.243,67.05 L349,60.807 L349,39.293 L355.243,33.05 L368.757,33.05 L375,39.293 L375,60.807 L368.757,67.05 Z M425,27.05 L425,61.498 L397.442,27.05 L393,27.05 L393,73.05 L399,73.05 L399,38.602 L426.558,73.05 L431,73.05 L431,27.05 Z" />
+  </g>
+  <svg x="560" y="0" width="400" height="240" viewBox="0 0 480 288" overflow="hidden">
+    <rect fill="#1e1d1f" x="16" y="112" width="80" height="192" rx="4" />
+    <rect fill="#7e7bb8" x="112" y="48" width="112" height="256" rx="4" />
+    <rect fill="#f2f1f8" x="240" y="144" width="64" height="160" rx="4" />
+    <rect fill="#1e1d1f" x="320" y="80" width="96" height="224" rx="4" />
+    <rect fill="#9a96d6" x="432" y="176" width="64" height="128" rx="4" />
+    <rect fill="#a64b58" x="320" y="48" width="32" height="16" rx="4" />
+    <rect fill="#9a9fa5" x="24" y="192" width="8" height="8" rx="4" />
+    <rect fill="#9a9fa5" x="24" y="208" width="8" height="8" rx="4" />
+    <rect fill="#9a9fa5" x="64" y="192" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="128" y="208" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="128" y="224" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="144" y="192" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="168" y="208" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="168" y="224" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="184" y="192" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="184" y="208" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="260" y="208" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="276" y="192" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="336" y="192" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="336" y="224" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="352" y="208" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="376" y="192" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="376" y="224" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="392" y="192" width="8" height="8" rx="4" />
+    <rect fill="#000000" x="392" y="208" width="8" height="8" rx="4" />
+  </svg>
+</svg>

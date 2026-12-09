@@ -1,8 +1,38 @@
-# Bastion
+# ![Bastion](docs/media/bastion-banner.svg)
 
 Bastion lets you check disk space, watch GPU usage, and open a shell on your workstation from an Android phone. Run the agent on each Windows, Linux, or macOS machine you want to reach. Connections work over your home network or Tailscale.
 
-**[Download Bastion v1.0.0](https://github.com/djcapps/Bastion/releases/tag/v1.0.0)** · [Choose a download for your device](https://djcapps.github.io/Bastion/)
+**[Download Bastion v1.0.0](https://github.com/djcapps/Bastion/releases/tag/v1.0.0)** · [Choose a download for your device](https://djcapps.github.io/Bastion/) · [Pair your first workstation](#pair-your-first-workstation)
+
+## Bastion in action
+
+<a href="https://djcapps.github.io/Bastion/examples.html">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://djcapps.github.io/Bastion/media/windows-workstation.webp">
+    <img src="docs/media/bastion-in-action.gif" alt="Bastion switches from a Windows desktop to a Fedora laptop, runs a hardware check in PowerShell, then shows a local Qwen session." width="720">
+  </picture>
+</a>
+
+[Full-size screenshots and video player](https://djcapps.github.io/Bastion/examples.html)
+
+### Windows and Fedora
+
+The same Galaxy Z Fold is connected to both machines. On the Windows 11 desktop, you can check VRAM and temperature for the RTX 5090 and RTX 4090, then open PowerShell. On the Fedora Linux 44 laptop, you can check free space on `/`, see the RTX 4090 Laptop GPU, and open Bash.
+
+<a href="docs/media/windows-workstation.webp"><img src="docs/media/windows-workstation.webp" alt="Windows 11 desktop connected in Bastion" width="340"></a>
+<a href="docs/media/fedora-workstation.webp"><img src="docs/media/fedora-workstation.webp" alt="Fedora Linux 44 laptop connected in Bastion" width="340"></a>
+
+### Check hardware from PowerShell
+
+In a Windows shell opened from the Fold, `.\hardware.ps1` reports the Ryzen 9 9950X's 16 cores and 32 threads, how much VRAM each NVIDIA card is using, and the free space on each drive. [Get the PowerShell script](examples/hardware.ps1)
+
+<a href="docs/media/windows-hardware-shell.webp"><img src="docs/media/windows-hardware-shell.webp" alt="Hardware report from PowerShell running on the Windows workstation through Bastion" width="520"></a>
+
+### Run a local model
+
+This screenshot from the Fold catches Qwen3.8 Flash-Next at 65%, loading on the RTX 5090 and RTX 4090. The recording follows the session into OpenCode. Asked how the system is doing, Qwen reports 97% load on the 5090 and 96% on the 4090, with temperatures and power draw for both. [Watch the 15-second recording](https://djcapps.github.io/Bastion/examples.html#qwen)
+
+<a href="https://djcapps.github.io/Bastion/examples.html#qwen"><img src="docs/media/qwen-loading.webp" alt="Bastion's PowerShell tab showing Qwen loading on an RTX 5090 and RTX 4090, with progress at 65%" width="560"></a>
 
 ## Pair your first workstation
 
@@ -12,14 +42,7 @@ Bastion lets you check disk space, watch GPU usage, and open a shell on your wor
 
 On a trusted LAN, connect directly. For remote access, join the same Tailscale network on both devices before pairing. [Get Tailscale](https://tailscale.com/download) · [See the setup screen](docs/media/workstation-setup.webp)
 
-## What you can do
-
-<img src="docs/media/workstation-readings.webp" alt="Bastion on a Galaxy Z Fold showing free disk space, a shell button, and live readings from two GPUs on a Windows workstation" width="470">
-
-- Check CPU, memory, disk space, and GPU readings. Available sensors depend on the workstation and its drivers.
-- Switch between paired machines. The host list keeps the last reported operating system when a machine goes offline. Tap its ASCII logo to see the distro, processor, and installed memory. [Browse all 38 Linux logos](docs/media/distro-ascii.webp)
-- Run an installed shell as the user who started the agent. If the connection drops, tap **Resume session** to return to the same process while the agent still has it.
-- Use the phone's **Local console** for DNS lookups, TCP checks, and Wake-on-LAN. Type `help` for the command list.
+After pairing, tap the host's ASCII logo for its operating system, processor, and installed memory. A disconnected shell can be resumed while the agent still has the process. The phone's **Local console** includes DNS lookup, TCP checks, and Wake-on-LAN. [Browse the distro logos](docs/media/distro-ascii.webp)
 
 ## Pairing and updates
 
