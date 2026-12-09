@@ -23,7 +23,8 @@ use tokio_tungstenite::tungstenite::Message;
 #[derive(Parser)]
 #[command(
     name = "bastion-agent",
-    about = "Bastion zero-config host agent — double-click or run with no arguments to launch & pair via QR"
+    version,
+    about = "Connect this computer to the Bastion Android app. Run without arguments to open the pairing page."
 )]
 struct Cli {
     /// Use a separate agent identity and pairing store.
@@ -35,46 +36,46 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Start the TLS-pinned Bastion host agent server + local Black Glass QR pairing dashboard
+    /// Start the agent and its local pairing page
     Serve {
         #[arg(long, default_value_t = 9842)]
         port: u16,
-        /// Loopback port for the local Black Glass pairing dashboard (127.0.0.1 only)
+        /// Port for the pairing page on 127.0.0.1
         #[arg(long, default_value_t = 9845)]
         portal_port: u16,
-        /// Immediately generate & display a fresh 60-minute pairing QR code
+        /// Print a pairing QR code valid for 60 minutes
         #[arg(long)]
         pair: bool,
-        /// Open ~/.bastion/pair-qr.png in the system image viewer after generating QR
+        /// Open the generated QR code in the system image viewer
         #[arg(long)]
         open_qr: bool,
-        /// Do not auto-open the browser pairing portal (used by background logon services)
+        /// Keep the pairing page available without opening a browser
         #[arg(long)]
         no_browser: bool,
     },
-    /// Generate a fresh 60-minute pairing token and display its QR code
+    /// Print a new pairing QR code valid for 60 minutes
     Pair {
         #[arg(long, default_value_t = 9842)]
         port: u16,
         #[arg(long, default_value_t = 9845)]
         portal_port: u16,
-        /// Open ~/.bastion/pair-qr.png in the system image viewer
+        /// Open the QR code in the system image viewer
         #[arg(long)]
         open_qr: bool,
-        /// Open the browser pairing portal (launches agent if not already running)
+        /// Open the pairing page, starting the agent if needed
         #[arg(long)]
         open_portal: bool,
     },
-    /// Install bastion-agent into user PATH and enable background auto-start on login
+    /// Install the agent for the current user and start it at login
     Install {
         #[arg(long, default_value_t = 9842)]
         port: u16,
         #[arg(long, default_value_t = 9845)]
         portal_port: u16,
     },
-    /// Remove background auto-start registration (preserves paired devices & keys)
+    /// Remove the login service and keep paired devices and keys
     Uninstall,
-    /// Display detected hardware, shells, harnesses, service status, and paired devices
+    /// Show hardware, shells, AI tools, service status, and paired devices
     Status,
 }
 
@@ -180,7 +181,7 @@ async fn run_serve(
         print_qr_pairing(&identity, port, &token, open_qr).await;
     }
 
-    // Start local loopback-only Black Glass pairing dashboard (127.0.0.1:<portal_port>)
+    // The pairing page listens only on loopback.
     let sessions = Arc::new(pty::PtyManager::default());
     let sweeper = sessions.clone();
     tokio::spawn(async move {
@@ -231,7 +232,7 @@ async fn main() -> Result<()> {
     let identity = Arc::new(config::load_or_create_identity()?);
 
     match cli.cmd {
-        // Double-click / zero-arg mode: start host agent + open Black Glass QR pairing page in browser!
+        // Opening the binary directly starts the agent and shows its pairing page.
         None => run_serve(identity, 9842, 9845, true, false, true).await,
         Some(Cmd::Install { port, portal_port }) => {
             let st = service::install_service(port, portal_port)?;

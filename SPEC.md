@@ -2,7 +2,7 @@
 
 Bastion is an Android control deck for paired workstations. The Kotlin app displays inventory, live host telemetry and interactive shells. A Rust library connects the app to the host agent and renders terminal and character data through JNI.
 
-## Beta architecture
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -16,11 +16,11 @@ flowchart LR
 ```
 
 - **Pairing.** Run `bastion-agent serve --pair` on the workstation. Android scans its QR or accepts the pairing URI. The URI carries the server certificate fingerprint, endpoints and a one-time token. After pairing, the device authenticates with its Ed25519 identity. The agent's certificate stays pinned as endpoints change.
-- **Persisted data.** The device identity and paired host records share an AES-GCM encrypted file in Android's private no-backup directory. Android Keystore holds the wrapping key. Same-install migration retains readable paired records and drops retired SSH profiles. A new Android package has a separate identity and requires pairing again.
+- **Pairing storage.** Android Keystore protects the key that encrypts the device identity and paired workstations. Bastion saves two encrypted copies in its private no-backup directory. A commit marker identifies the last saved version. Updates to the same installation keep the device identity. On the host, the agent locks and atomically replaces its device authorization list when pairing or revoking a phone.
 - **Remote terminal.** A tab targets one paired workstation and one installed shell. Typing `ssh user@host` there runs that workstation's OpenSSH client, including its own prompts and known-hosts checks. Shell completion and harness availability depend on the installed host tools.
 - **Android local console.** The restricted interpreter supports `help`, `hosts`, `wake`, TCP `ping`, `dns`, variables, macros and text pipelines with `grep`, `head` and `tail`. Run `help` in the phone tab for the full command list.
 - **Telemetry.** The agent reports CPU, RAM, storage, supported GPU information and available UPS readings. Host shells, runtimes and harness discovery run on the workstation.
-- **Art.** Dark Crusader is the shipped character. Its Braille and Hybrid Shaded ASCII turntables use local atlases. Bastion identity art is static. The deck offers Compact, Showcase and Off.
+- **Artwork.** The agent reports the host operating system and the Android client chooses a compact ASCII logo. Tapping it opens a larger version. Both sizes ship with the app. The optional Dark Crusader animation uses local Braille and shaded ASCII atlases.
 
 ## Repository layout
 

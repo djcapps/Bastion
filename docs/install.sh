@@ -1,9 +1,9 @@
 #!/usr/bin/env sh
 # Bastion Host Agent 1-line installer for macOS & Linux (served from GitHub Pages).
-# Usage: curl -fsSL https://<owner>.github.io/<repo>/install.sh | sh
+# Usage: curl -fsSL https://djcapps.github.io/Bastion/install.sh | sh
 set -eu
 
-REPO="${BASTION_REPO:-djcapps/bastion}"
+REPO="${BASTION_REPO:-djcapps/Bastion}"
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 ARCH="$(uname -m)"
 

@@ -1,71 +1,56 @@
 # Bastion
 
-Check a workstation’s disk space or GPU memory from an Android phone, then open a shell on that same host.
+Bastion lets you check disk space, watch GPU usage, and open a shell on your workstation from an Android phone. Run the agent on each Windows, Linux, or macOS machine you want to reach. Connections work over your home network or Tailscale.
 
-**[Install Android app](#install-android)** · **[Download host agent](https://github.com/djcapps/Bastion/releases)**
+**[Download Bastion v1.0.0](https://github.com/djcapps/Bastion/releases/tag/v1.0.0)** · [Choose a download for your device](https://djcapps.github.io/Bastion/)
 
-<p>
-  <img src="docs/media/phone-host.png" alt="Live storage on the paired demo workstation" width="235" />
-  <img src="docs/media/phone-shell.png" alt="Checking disk space from the workstation shell" width="235" />
-  <img src="docs/media/phone-showcase.png" alt="Dark Crusader in Showcase mode on the phone" width="235" />
-</p>
+## Pair your first workstation
 
-The screenshots show a 360 dp Android phone emulator paired with a disposable demo host.
+1. **On your phone**, install [the Android APK](https://github.com/djcapps/Bastion/releases/download/v1.0.0/bastion-android.apk). It supports Android 9 or later on arm64 and x86_64. If Android asks, allow your browser or file manager to install the APK.
+2. **On the workstation**, [download the agent](https://djcapps.github.io/Bastion/). On Windows, run the `.exe`. On Linux or macOS, extract the archive and run `./bastion-agent`. A pairing page opens on the workstation. Leave the agent running, or choose **Install & Start on Boot** to start it at login.
+3. **In Bastion**, tap **Pair workstation**, then **Scan QR code**. Scan the code on the workstation. Its name appears in the app. Tap **Open shell** to start a terminal.
 
-## Install Android
+On a trusted LAN, connect directly. For remote access, join the same Tailscale network on both devices before pairing. [Get Tailscale](https://tailscale.com/download) · [See the setup screen](docs/media/workstation-setup.webp)
 
-Open **Assets** on the beta release and download `bastion-android.apk` to your phone. Check the file against `SHA256SUMS.txt`, then open the APK. Android may ask you to allow installation from your browser or file manager. Bastion supports Android 9 and later on arm64 and x86_64. [Bastion releases](https://github.com/djcapps/Bastion/releases)
+## What you can do
 
-The public beta.1 release contains desktop agents only. Until the next release is published, use the signed APK supplied with the local beta or build the app below.
+<img src="docs/media/workstation-readings.webp" alt="Bastion on a Galaxy Z Fold showing free disk space, a shell button, and live readings from two GPUs on a Windows workstation" width="470">
 
-**Already testing beta.1?** The new application ID is `io.github.djcapps.bastion`. Install it alongside the old app. Open the new Bastion, tap **Pair workstation**, and scan a fresh code from each host. Each install has its own device identity and tabs. Keep the original install available until you have verified the new pairings.
+- Check CPU, memory, disk space, and GPU readings. Available sensors depend on the workstation and its drivers.
+- Switch between paired machines. The host list keeps the last reported operating system when a machine goes offline. Tap its ASCII logo to see the distro, processor, and installed memory. [Browse all 38 Linux logos](docs/media/distro-ascii.webp)
+- Run an installed shell as the user who started the agent. If the connection drops, tap **Resume session** to return to the same process while the agent still has it.
+- Use the phone's **Local console** for DNS lookups, TCP checks, and Wake-on-LAN. Type `help` for the command list.
 
-## Pair a workstation
+## Pairing and updates
 
-1. **Connect your phone and computer.** On the same trusted home or office network, you can pair directly. For access away from that network, one option is to install Tailscale on both devices and connect them to the same Tailscale network before pairing. [Get Tailscale](https://tailscale.com/download)
-2. **Run the agent on the computer you want to control.** Open **Assets** on the GitHub release. On Windows x64, launch `bastion-agent-windows-x64.exe`. On Linux or macOS, download the archive for your CPU, extract it, and run `./bastion-agent` in the extracted folder. Leave the agent running. [Host downloads](https://github.com/djcapps/Bastion/releases)
-3. **Scan the computer’s QR code with your phone.** The agent opens a pairing page in the computer’s browser and prints a QR code in its terminal. In Bastion, choose **Pair workstation** and tap **Scan QR code**. You can also choose **Copy URI** on the computer, paste it into Bastion, and tap **Pair host**.
+The QR code is single use and expires after an hour. It gives the phone the agent's TLS certificate fingerprint. Once paired, the phone authenticates with its own key. You can revoke a phone from the workstation's pairing page.
 
-If the browser does not open, use the **Pairing UI** address printed in the computer’s terminal (usually `http://127.0.0.1:9845`). If you add Tailscale later, check that the page shows the computer’s **Tailscale IP**, choose **New QR**, and pair again. The phone needs to reach the computer on TCP port 9842 by default.
+Install Android updates over the existing app to keep your paired machines. Clearing the app's storage or uninstalling it requires pairing again. If Android installs v1 alongside a much older copy, pair each workstation in v1 before removing the old app.
 
-Select the paired workstation to read live telemetry, then tap **Open shell** to work there. The shell runs with the account that started the agent. Repeat the setup on each computer you want to pair, or run `ssh user@host` in the shell to use the workstation’s installed OpenSSH client.
+On the workstation, replace the agent binary and keep `~/.bastion` (or the directory set by `BASTION_DATA_DIR`). It contains the host identity and authorized phones.
 
-The **Local console** runs a restricted interpreter on Android. Type `help` for the available diagnostics, including DNS, TCP reachability and Wake-on-LAN.
+## Troubleshooting
 
-## Working from the deck
+| If this happens | What to do |
+| --- | --- |
+| The browser didn't open on the workstation | Open the **Pairing UI** address printed in the agent's terminal. The default is `http://127.0.0.1:9845` on that workstation. |
+| You can't scan the code | Choose **Copy URI** on the workstation, paste the link into Bastion, and tap **Pair host**. Choose **New QR** if the code was used or expired. |
+| A paired machine shows as offline | Check that the agent is running and the phone can reach it on TCP port `9842`. If you added Tailscale after pairing, generate a new QR with the workstation's Tailscale address and scan it. |
 
-- The workstation header shows its operating system and a compact ASCII logo. The host agent reads the Linux distribution from `os-release`, so Fedora and Arch get distinct marks. The phone remembers the last reported OS for each workstation.
-- Tap the logo for a detailed ASCII rendering beside the host’s OS, processor and installed memory. The catalog includes 38 Linux distributions. [Distro gallery](docs/media/distro-ascii.webp) · [Fedora on Android](docs/media/fedora-ascii.webp)
-- Read storage, CPU, memory and individual GPUs. Available sensors depend on the host and driver. Pairing inventory remains visible offline.
-- Open an installed shell or detected CLI tool. With a compatible agent, **Resume session** returns to the running process after a transport disconnect. Agent restarts and session expiry end that continuity.
-- Use **Compact** for a small mark, **Showcase** for Dark Crusader, or **Off** for the space. Settings include Braille, Hybrid Shaded ASCII, motion controls and local text art import.
+## Build from source
 
-<img src="docs/media/host-os.png" alt="Android workstation headers showing the Windows, Fedora and Arch Linux ASCII logos" width="380" />
-
-These Android captures show a Windows 11 Pro host, Fedora running under WSL, and a test agent with Arch Linux release metadata.
-
-### Keep paired workstations
-
-Install new APKs over the existing Bastion app. The phone keeps its identity and encrypted pairing list through app updates, restarts and offline use. An encrypted local recovery copy protects against a damaged roster. Removing a workstation also updates the recovery copy. Android’s **Clear storage** and uninstall actions erase the phone’s pairing data.
-
-When updating the desktop agent, keep its data directory. It contains the certificate pinned by the phone and the list of authorized devices. The updated agent preserves these files and reports a storage problem if it cannot read them.
-
-## Build
-
-The Android client uses Kotlin, Jetpack Compose and the Rust JNI library. The host agent runs a POSIX PTY or Windows ConPTY. Pairing pins the host certificate and authenticates the phone using an Ed25519 identity. The Android Keystore protects the saved pairing data.
+Bastion uses Kotlin and Jetpack Compose on Android and Rust for the agent and terminal. Shells run through ConPTY on Windows and a PTY on Linux and macOS.
 
 ```sh
-cargo test --workspace
-cargo build --locked -p bastion-agent --release
+cargo test --locked --workspace
+cargo build --locked --release -p bastion-agent
 ```
 
-For Android, install JDK 21, Android SDK 36, Build Tools 35.0.0, NDK 27.2.12479018, Rust with the `aarch64-linux-android` and `x86_64-linux-android` targets, and `cargo-ndk`. In PowerShell run:
+To build the Android app on Windows, install JDK 21, Android SDK 36, Build Tools 35.0.0, NDK 27.2.12479018, and `cargo-ndk`. Add the Rust targets and build the APK in PowerShell.
 
 ```powershell
+rustup target add aarch64-linux-android x86_64-linux-android
 .\scripts\build-android.ps1
-.\scripts\build-android.ps1 -Release
 ```
 
-The first command produces a debug APK. The second uses the existing `android/keystore.properties` signing configuration and produces the signed APK and AAB under `android/app/build/outputs/`. CI uses `BASTION_KEYSTORE_BASE64`, `BASTION_STORE_PASSWORD`, `BASTION_KEY_ALIAS` and `BASTION_KEY_PASSWORD` repository secrets to build a draft release with the platform agents and checksums.
-
-The [architecture notes](SPEC.md) describe the components. Original character sources and the offline conversion tools live under `characters/` and `studio/`. [Privacy policy](play-store/PRIVACY_POLICY.md) · [MIT license](LICENSE)
+For a signed APK and App Bundle, configure `android/keystore.properties` and run `.\scripts\build-android.ps1 -Release`. [Architecture and build notes](SPEC.md) · [Privacy](https://djcapps.github.io/Bastion/privacy.html) · [MIT license](LICENSE)

@@ -1,4 +1,4 @@
-name: Package Bastion beta
+name: Build release packages
 
 on:
   push:
@@ -7,12 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0-beta.3)"
+        description: "Existing release tag (for example, v1.0.0)"
         required: true
-        default: "v0.1.0-beta.3"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -32,12 +31,12 @@ jobs:
             bin: bastion-agent
             asset: bastion-agent-macos-arm64.tar.gz
             archive: targz
-          - os: macos-latest
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             bin: bastion-agent
             asset: bastion-agent-macos-x64.tar.gz
             archive: targz
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             bin: bastion-agent
             asset: bastion-agent-linux-x64.tar.gz
@@ -61,8 +60,28 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Build bastion-agent (${{ matrix.target }})
-        run: cargo build -p bastion-agent --release --target ${{ matrix.target }}
+      - name: Build Windows and macOS agents
+        if: runner.os != 'Linux'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '13.0'
+        run: cargo build --locked -p bastion-agent --release --target ${{ matrix.target }}
+
+      - name: Build Linux agent for glibc 2.28 and newer
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cross"
+          source "$RUNNER_TEMP/cross/bin/activate"
+          python -m pip install cargo-zigbuild==0.24.1 ziglang==0.14.1
+          cargo zigbuild --locked -p bastion-agent --release --target ${{ matrix.target }}.2.28
+
+      - name: Check agent version against the tag
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+        run: |
+          version=$("target/${{ matrix.target }}/release/${{ matrix.bin }}" --version)
+          test "$version" = "bastion-agent ${RELEASE_TAG#v}"
 
       - name: Package release asset (Windows raw exe)
         if: matrix.archive == 'none'
@@ -85,7 +104,24 @@ jobs:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
 
+  signing:
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - name: Check Android signing configuration
+        id: check
+        env:
+          CONFIGURED: ${{ secrets.BASTION_KEYSTORE_BASE64 != '' && secrets.BASTION_STORE_PASSWORD != '' && secrets.BASTION_KEY_ALIAS != '' && secrets.BASTION_KEY_PASSWORD != '' }}
+        run: |
+          echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
+          if [ "$CONFIGURED" != true ]; then
+            echo "For local Android signing, download the five host artifacts from this run and attach them to the release with the signed APK, App Bundle and checksums." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   android:
+    needs: signing
+    if: needs.signing.outputs.configured == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -132,6 +168,8 @@ jobs:
 
   publish:
     needs: [build, android]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

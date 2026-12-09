@@ -4,11 +4,11 @@
     Downloads latest bastion-agent-windows-x64.exe from GitHub Releases, installs it into
     %LOCALAPPDATA%\Programs\Bastion, enables logon auto-start, and opens the QR pairing page.
 .EXAMPLE
-    irm https://<owner>.github.io/<repo>/install.ps1 | iex
+    irm https://djcapps.github.io/Bastion/install.ps1 | iex
 #>
 $ErrorActionPreference = 'Stop'
 
-$repo = if ($env:BASTION_REPO) { $env:BASTION_REPO } else { "djcapps/bastion" }
+$repo = if ($env:BASTION_REPO) { $env:BASTION_REPO } else { "djcapps/Bastion" }
 $asset = "bastion-agent-windows-x64.exe"
 $releasePath = if ($env:BASTION_TAG) { "download/$env:BASTION_TAG" } else { "latest/download" }
 $url = "https://github.com/$repo/releases/$releasePath/$asset"

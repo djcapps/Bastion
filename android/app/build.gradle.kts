@@ -23,8 +23,8 @@ android {
         applicationId = "io.github.djcapps.bastion"
         minSdk = 28
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.0-beta.3"
+        versionCode = 4
+        versionName = "1.0.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

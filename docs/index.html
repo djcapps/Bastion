@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Bastion | Android app and host agent</title>
-  <meta name="description" content="Download Bastion Host Agent for Windows, macOS, or Linux. Launch once, scan the QR code from Bastion Android, and control your workstation over pinned TLS." />
+  <title>Bastion v1.0.0 | Downloads and setup</title>
+  <meta name="description" content="Download Bastion for Android and the agent for Windows, Linux or macOS. Pair your machines to check system usage and open a shell from your phone." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -90,7 +90,7 @@
       background: #050607; border: 1px solid var(--hairline); border-radius: 9px;
       padding: 11px 14px; font-family: "JetBrains Mono", monospace; font-size: 13px; color: var(--bone);
     }
-    .cmd-box code { overflow-x: auto; white-space: nowrap; }
+    .cmd-box code { overflow: auto; overflow-wrap: anywhere; min-width: 0; }
     .btn-copy {
       background: var(--glass-2); color: var(--bone); border: 1px solid var(--hairline);
       border-radius: 7px; padding: 6px 12px; font-size: 12px; font-weight: 600;
@@ -157,6 +157,7 @@
     .dl-meta,.overline,footer { color:var(--steel); }
     @media(max-width:480px){.actions a{width:100%}.container{padding-inline:16px}nav{margin-bottom:28px}}
   </style>
+  <noscript><style>.os-tabs, .oneliner-wrap, .setup-dialog { display: none; }</style></noscript>
 </head>
 <body>
 <div class="container">
@@ -170,19 +171,21 @@
     </div>
   </nav>
 
+  <main>
   <section class="hero">
-    <h1>Your workstation, from your phone.</h1>
-    <p class="subtitle">Check disks and GPUs, then open a shell on the machine that needs attention.</p>
+    <h1>Bastion for Android</h1>
+    <p class="subtitle">Check CPU, memory and disk usage on your servers and open a shell from your phone. Install the agent on each machine you want to reach.</p>
     <div class="actions">
-      <a class="btn-primary" id="androidDownload" href="https://github.com/djcapps/Bastion#install-android">Install Android app</a>
+      <a class="btn-primary" id="androidDownload" href="https://github.com/djcapps/Bastion/releases/download/v1.0.0/bastion-android.apk">Download Android APK</a>
       <a class="btn-secondary" href="#download">Download host agent</a>
     </div>
-    <p class="release-note" id="androidStatus" aria-live="polite">Android 9 or later · Direct APK installation</p>
+    <p class="release-note" id="androidStatus">v1.0.0 · Android 9 or later · ARM64 and x86_64</p>
     <a class="guide-link" id="openSetup" href="#pairing">Pairing guide</a>
   </section>
 
   <section class="download-card" id="download" aria-labelledby="hostHeading">
     <h2 id="hostHeading">Host agent</h2>
+    <noscript><p>Choose the download for your computer from the <a class="guide-link" href="https://github.com/djcapps/Bastion/releases/tag/v1.0.0">v1.0.0 release files</a>.</p></noscript>
     <div class="os-tabs" role="group" aria-label="Host platform">
       <button class="os-tab active" data-os="windows" onclick="selectOs('windows')">Windows (x64)</button>
       <button class="os-tab" data-os="macos-arm64" onclick="selectOs('macos-arm64')">macOS (Apple Silicon)</button>
@@ -193,79 +196,79 @@
 
     <div class="dl-main">
       <div>
-        <div class="dl-title" id="dlTitle">Bastion Host Agent for Windows</div>
-        <div class="dl-meta" id="dlMeta">Portable single .exe · Double-click to open QR pairing dashboard · No admin required</div>
+        <div class="dl-title" id="dlTitle">Windows x64</div>
+        <div class="dl-meta" id="dlMeta">Open the executable to see the pairing code.</div>
       </div>
-      <a class="btn-primary" id="dlBtn" href="https://github.com/djcapps/Bastion/releases">
+      <a class="btn-primary" id="dlBtn" href="https://github.com/djcapps/Bastion/releases/download/v1.0.0/bastion-agent-windows-x64.exe">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span id="dlBtnLabel">Download for Windows</span>
+        <span id="dlBtnLabel">Download .exe</span>
       </a>
     </div>
 
     <div class="oneliner-wrap">
-      <div class="overline" id="cmdLabel">Or install &amp; auto-start in one command (PowerShell)</div>
+      <div class="overline" id="cmdLabel">Install at login with PowerShell</div>
       <div class="cmd-box">
-        <code id="cmdText">irm https://djcapps.github.io/Bastion/install.ps1 | iex</code>
-        <button class="btn-copy" id="copyBtn" onclick="copyCmd()">Copy</button>
+        <code id="cmdText"></code>
+        <button class="btn-copy" id="copyBtn" aria-live="polite" onclick="copyCmd()">Copy</button>
       </div>
       <div class="secondary-links">
-        <a id="allReleasesLink" href="https://github.com/djcapps/Bastion/releases">All GitHub Releases</a>
-        <a id="checksumsLink" href="https://github.com/djcapps/Bastion/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>
-        <a id="sourceLink" href="https://github.com/djcapps/Bastion">Source Code</a>
+        <a id="allReleasesLink" href="https://github.com/djcapps/Bastion/releases/tag/v1.0.0">All v1.0.0 downloads</a>
+        <a id="checksumsLink" href="https://github.com/djcapps/Bastion/releases/download/v1.0.0/SHA256SUMS.txt">SHA256 checksums</a>
+        <a id="sourceLink" href="./install.ps1">Read the install script</a>
       </div>
     </div>
   </section>
 
   <section class="setup" id="pairing" aria-labelledby="setupTitle">
     <div class="setup-header">
-      <h2 id="setupTitle" tabindex="-1">Pair your workstation</h2>
+      <h2 id="setupTitle" tabindex="-1">Pair a workstation</h2>
       <form method="dialog"><button type="submit" class="btn-copy">Close</button></form>
     </div>
     <p id="androidNext" class="android-next" hidden>
-      <span id="androidNextText"></span>
-      <a id="androidNextLink" href="https://github.com/djcapps/Bastion#install-android">Android installation options on GitHub</a>
+      Open the downloaded APK on your phone. If Android asks, allow installation from the browser or file manager you used. Then open Bastion.
     </p>
     <ol>
       <li>
         <h3>Connect both devices</h3>
-        <p>At home, connect your phone and computer to the same trusted network. For access away from home, you can install Tailscale on both and connect them to the same Tailscale network before pairing.</p>
+        <p>Connect your phone and computer to the same LAN. To reach a computer away from home, you can install Tailscale on both devices and join the same Tailscale network before pairing.</p>
         <a href="https://tailscale.com/download">Get Tailscale</a>
       </li>
       <li>
         <h3>Open the host agent on your computer</h3>
-        <p>On Windows, open the downloaded <code>.exe</code>. On macOS or Linux, extract the archive and run <code>./bastion-agent</code>. Keep it running, or choose <strong>Install &amp; Start on Boot</strong> in its dashboard to start it at login.</p>
-        <a id="setupHostLink" href="https://github.com/djcapps/Bastion/releases">Get the host tools on GitHub</a>
+        <p>On Windows, open the downloaded <code>.exe</code>. On Linux or macOS, extract the archive and run <code>./bastion-agent</code>. Leave it running. To start the agent at login, choose <strong>Install &amp; Start on Boot</strong> in its dashboard.</p>
+        <a id="setupHostLink" href="https://github.com/djcapps/Bastion/releases/tag/v1.0.0">Host downloads</a>
       </li>
       <li>
         <h3>Scan the computer’s QR code</h3>
-        <p>The agent opens a pairing dashboard on your computer. In Bastion on your phone, tap <strong>Pair workstation</strong>, then <strong>Scan QR code</strong>. You can also paste the dashboard’s pairing URI.</p>
-        <a id="setupGuideLink" href="https://github.com/djcapps/Bastion#pair-a-workstation">Full pairing instructions</a>
+        <p>In Bastion, tap <strong>Pair workstation</strong>, then <strong>Scan QR code</strong>. Scan the code from the computer's dashboard or paste its pairing link. Select the saved workstation to see readings or open a shell.</p>
+        <a id="setupGuideLink" href="https://github.com/djcapps/Bastion#troubleshooting">Troubleshoot a connection</a>
       </li>
     </ol>
   </section>
   <dialog id="setupDialog" class="setup-dialog" aria-labelledby="setupTitle"></dialog>
 
-  <section class="specs">
+  <section class="specs" aria-label="Using Bastion">
     <div class="spec-item">
-      <strong>Certificate-pinned TLS + Ed25519</strong>
-      <span>Zero cloud relay. The pairing code pins the host certificate. The Android Keystore protects the saved phone identity.</span>
+      <strong>Saved workstations</strong>
+      <span>Bastion remembers paired machines while they are offline. Install updates over the existing app to keep your pairings.</span>
     </div>
     <div class="spec-item">
-      <strong>LAN and VPN endpoints</strong>
-      <span>Connect over a reachable LAN or VPN address advertised by the paired host.</span>
+      <strong>Headless servers</strong>
+      <span>Run <code>bastion-agent serve --pair --no-browser</code> to print a QR code in the terminal. The phone connects to the agent on TCP port 9842 by default.</span>
     </div>
     <div class="spec-item">
-      <strong>Host shells and live readings</strong>
-      <span>Open an installed shell on the selected host. Available readings include GPU memory, disk space and UPS status.</span>
+      <strong>Interactive shells</strong>
+      <span>Commands run as the user who started the agent. If the network drops, reconnect to resume a session while the agent keeps it open.</span>
     </div>
     <div class="spec-item">
-      <strong>Loopback-Only Desktop Dashboard</strong>
-      <span>The local QR portal binds strictly to <code>127.0.0.1</code> with CSRF protection. Revoke paired phones or regenerate tokens anytime in one click.</span>
+      <strong>Device access</strong>
+      <span>The phone pins the computer's TLS certificate during pairing. Use the dashboard on the computer to revoke a phone or generate a fresh pairing code.</span>
     </div>
   </section>
+  </main>
 
   <footer>
-    <span>Bastion: zero-config homelab &amp; workstation command deck.</span>
+    <span>Bastion v1.0.0</span>
     <div style="display:flex;gap:16px">
       <a href="./privacy.html">Privacy Policy</a>
       <a id="footerGitHub" href="https://github.com/djcapps/Bastion">GitHub</a>
@@ -274,195 +277,106 @@
 </div>
 
 <script>
-  // Auto-detect GitHub owner/repo when hosted on https://<owner>.github.io/<repo>/
-  // Override DEFAULT_REPO if using a custom domain.
   const DEFAULT_REPO = "djcapps/Bastion";
-
-  function detectRepo() {
-    const h = window.location.hostname;
-    if (h.endsWith(".github.io")) {
-      const owner = h.replace(/\.github\.io$/, "");
-      const seg = window.location.pathname.split("/").filter(Boolean)[0];
-      if (owner && seg) return `${owner}/${seg}`;
-    }
-    return DEFAULT_REPO;
-  }
-
-  function detectSiteOrigin() {
-    if (window.location.protocol.startsWith("http")) {
-      const base = window.location.href.split("#")[0].split("?")[0].replace(/index\.html$/, "");
-      return base.endsWith("/") ? base : base + "/";
-    }
-    const [owner, repo] = detectRepo().split("/");
-    return `https://${owner}.github.io/${repo}/`;
-  }
-
-  const REPO = detectRepo();
-  const SITE = detectSiteOrigin();
-  const RELEASES_BASE = `https://github.com/${REPO}/releases/latest/download`;
-  const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
-  const SOURCE_PAGE = `https://github.com/${REPO}`;
-
-  const PLATFORMS = {
-    "windows": {
-      title: "Bastion Host Agent for Windows (x64)",
-      meta: "Single portable .exe · Double-click to open QR pairing dashboard · Windows 10/11",
-      btn: "Download for Windows (.exe)",
+  const release = `https://github.com/${DEFAULT_REPO}/releases/download/v1.0.0/`;
+  const installSite = "https://djcapps.github.io/Bastion/";
+  const platforms = {
+    windows: {
+      name: "Windows x64",
       asset: "bastion-agent-windows-x64.exe",
-      cmdLabel: "Or install & auto-start in one PowerShell command",
-      cmd: `irm ${SITE}install.ps1 | iex`
+      instructions: "Open the executable to see the pairing code."
     },
     "macos-arm64": {
-      title: "Bastion Host Agent for macOS (Apple Silicon)",
-      meta: "Native arm64 binary · LaunchAgent auto-start · macOS 13+",
-      btn: "Download for macOS (arm64)",
+      name: "macOS on Apple silicon",
       asset: "bastion-agent-macos-arm64.tar.gz",
-      cmdLabel: "Or install & auto-start in one Terminal command",
-      cmd: `curl -fsSL ${SITE}install.sh | sh`
+      instructions: "Extract the archive and run ./bastion-agent in Terminal."
     },
     "macos-x64": {
-      title: "Bastion Host Agent for macOS (Intel)",
-      meta: "Native x86_64 binary · LaunchAgent auto-start · macOS 13+",
-      btn: "Download for macOS (Intel)",
+      name: "macOS on Intel",
       asset: "bastion-agent-macos-x64.tar.gz",
-      cmdLabel: "Or install & auto-start in one Terminal command",
-      cmd: `curl -fsSL ${SITE}install.sh | sh`
+      instructions: "Extract the archive and run ./bastion-agent in Terminal."
     },
     "linux-x64": {
-      title: "Bastion Host Agent for Linux (x86_64)",
-      meta: "Linux GNU binary · systemd --user auto-start · Ubuntu, Debian, Arch, Fedora",
-      btn: "Download for Linux (x64)",
+      name: "Linux x86_64",
       asset: "bastion-agent-linux-x64.tar.gz",
-      cmdLabel: "Or install & auto-start in one shell command",
-      cmd: `curl -fsSL ${SITE}install.sh | sh`
+      instructions: "Extract the archive and run ./bastion-agent from the extracted folder."
     },
     "linux-arm64": {
-      title: "Bastion Host Agent for Linux (ARM64)",
-      meta: "Native aarch64 binary · Raspberry Pi 4/5, ARM servers & mini-rack nodes",
-      btn: "Download for Linux (ARM64)",
+      name: "Linux ARM64",
       asset: "bastion-agent-linux-arm64.tar.gz",
-      cmdLabel: "Or install & auto-start in one shell command",
-      cmd: `curl -fsSL ${SITE}install.sh | sh`
+      instructions: "For 64-bit ARM Linux. Extract the archive and run ./bastion-agent."
     }
   };
 
-  let assetMap = {};
-  let currentOs = "windows";
-  let releaseTag = "";
-
-  function selectOs(osKey) {
-    currentOs = osKey;
-    const p = PLATFORMS[osKey] || PLATFORMS.windows;
-    document.querySelectorAll(".os-tab").forEach(b => {
-      b.classList.toggle("active", b.dataset.os === osKey);
-      b.setAttribute("aria-pressed", String(b.dataset.os === osKey));
+  function selectOs(key) {
+    const platform = platforms[key];
+    const windows = key === "windows";
+    document.querySelectorAll(".os-tab").forEach(tab => {
+      const selected = tab.dataset.os === key;
+      tab.classList.toggle("active", selected);
+      tab.setAttribute("aria-pressed", String(selected));
     });
-    document.getElementById("dlTitle").textContent = p.title;
-    document.getElementById("dlMeta").textContent = p.meta;
-    document.getElementById("dlBtnLabel").textContent = p.btn;
-    document.getElementById("dlBtn").href = assetMap[p.asset] || `${RELEASES_BASE}/${p.asset}`;
-    document.getElementById("cmdLabel").textContent = p.cmdLabel;
-    const command = releaseTag ? (osKey === "windows"
-      ? `$env:BASTION_TAG='${releaseTag}'; ${p.cmd}`
-      : p.cmd.replace(" | sh", ` | BASTION_TAG='${releaseTag}' sh`)) : p.cmd;
-    document.getElementById("cmdText").textContent = command;
+    document.getElementById("dlTitle").textContent = platform.name;
+    document.getElementById("dlMeta").textContent = platform.instructions;
+    document.getElementById("dlBtnLabel").textContent = windows ? "Download .exe" : "Download .tar.gz";
+    document.getElementById("dlBtn").href = release + platform.asset;
+    document.getElementById("cmdLabel").textContent = windows
+      ? "Start at login with PowerShell"
+      : "Start at login with the shell installer";
+    document.getElementById("sourceLink").href = windows ? "./install.ps1" : "./install.sh";
+    document.getElementById("cmdText").textContent = windows
+      ? `$env:BASTION_TAG='v1.0.0'; irm ${installSite}install.ps1 | iex`
+      : `curl -fsSL ${installSite}install.sh | BASTION_TAG=v1.0.0 sh`;
+    document.getElementById("copyBtn").textContent = "Copy";
   }
 
-  function detectVisitorOs() {
-    const ua = (navigator.userAgent || "").toLowerCase();
-    const plat = (navigator.platform || "").toLowerCase();
-    if (ua.includes("win") || plat.includes("win")) return "windows";
-    if (ua.includes("mac") || plat.includes("mac")) return "macos-arm64";
-    if (ua.includes("aarch64") || ua.includes("arm64")) return "linux-arm64";
-    if (ua.includes("linux")) return "linux-x64";
+  function hostPlatform() {
+    const ua = navigator.userAgent.toLowerCase();
+    if (/android|iphone|ipad/.test(ua)) return "windows";
+    if (/mac/.test(ua)) return "macos-arm64";
+    if (/linux/.test(ua)) return /aarch64|arm64/.test(ua) ? "linux-arm64" : "linux-x64";
     return "windows";
   }
 
   async function copyCmd() {
-    const txt = document.getElementById("cmdText").textContent;
+    const code = document.getElementById("cmdText");
+    const button = document.getElementById("copyBtn");
     try {
-      await navigator.clipboard.writeText(txt);
-      const b = document.getElementById("copyBtn");
-      b.textContent = "Copied";
-      setTimeout(() => b.textContent = "Copy", 1800);
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent = "Copied";
     } catch {
-      document.getElementById("copyBtn").textContent = "Select text to copy";
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      button.textContent = "Ready to copy";
     }
   }
 
-  // Wire repository links
-  document.getElementById("navReleases").href = RELEASES_PAGE;
-  document.getElementById("allReleasesLink").href = RELEASES_PAGE;
-  document.getElementById("checksumsLink").href = `${RELEASES_BASE}/SHA256SUMS.txt`;
-  document.getElementById("sourceLink").href = SOURCE_PAGE;
-  document.getElementById("footerGitHub").href = SOURCE_PAGE;
-  document.getElementById("setupHostLink").href = RELEASES_PAGE;
-  document.getElementById("setupGuideLink").href = `${SOURCE_PAGE}#pair-a-workstation`;
-
-  const androidDownload = document.getElementById("androidDownload");
-  const androidStatus = document.getElementById("androidStatus");
-  const androidInstructions = `${SOURCE_PAGE}#install-android`;
-  androidDownload.href = androidInstructions;
-  function updateAndroidNext(downloadStarted) {
-    const link = document.getElementById("androidNextLink");
-    const apk = assetMap["bastion-android.apk"];
-    document.getElementById("androidNextText").textContent = downloadStarted
-      ? "Open the downloaded APK on your phone, then open Bastion."
-      : androidStatus.textContent + ".";
-    link.hidden = downloadStarted;
-    link.href = apk || androidInstructions;
-    link.textContent = apk ? "Download signed Android APK" : "Android installation options on GitHub";
-  }
+  selectOs(hostPlatform());
 
   const dialog = document.getElementById("setupDialog");
-  const androidNext = document.getElementById("androidNext");
-  const guideLink = document.getElementById("openSetup");
+  const guide = document.getElementById("openSetup");
+  const apk = document.getElementById("androidDownload");
   if (typeof dialog.showModal === "function") {
     dialog.append(document.getElementById("pairing"));
-    guideLink.setAttribute("aria-haspopup", "dialog");
-    function showSetup(trigger, event) {
-      if (event && (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
-      const fromAndroid = trigger === androidDownload;
-      const hasApk = Boolean(assetMap["bastion-android.apk"]);
-      if (trigger === guideLink || (fromAndroid && !hasApk)) event?.preventDefault();
-      androidNext.hidden = !fromAndroid;
-      if (fromAndroid) updateAndroidNext(hasApk);
-      dialog.showModal();
-      document.getElementById("setupTitle").focus();
+    for (const trigger of [guide, apk, document.getElementById("dlBtn")]) {
+      trigger.addEventListener("click", event => {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        if (trigger === guide) event.preventDefault();
+        document.getElementById("androidNext").hidden = trigger !== apk;
+        dialog.showModal();
+        document.getElementById("setupTitle").focus();
+      });
     }
-    for (const trigger of [guideLink, androidDownload, document.getElementById("dlBtn")]) {
-      trigger.addEventListener("click", event => showSetup(trigger, event));
+    guide.setAttribute("aria-haspopup", "dialog");
+    function openLinkedGuide() {
+      if (location.hash === "#pairing" && !dialog.open) guide.click();
     }
-    if (location.hash === "#pairing") showSetup(guideLink);
+    window.addEventListener("hashchange", openLinkedGuide);
+    openLinkedGuide();
   }
-
-  selectOs(detectVisitorOs());
-
-  // A prerelease can contain Android even while "latest" points to an older desktop release.
-  async function loadRelease() {
-    androidStatus.textContent = "Checking for a public Android release…";
-    try {
-      const response = await fetch(`https://api.github.com/repos/${REPO}/releases`);
-      if (!response.ok) throw Error();
-      const releases = await response.json();
-      const rel = releases.find(r => !r.draft && r.assets.some(a => a.name === "bastion-android.apk"));
-      if (!rel) {
-        androidStatus.textContent = "Public APK pending · Installation and local build instructions";
-        return;
-      }
-      if (/^v[0-9][0-9.a-z-]*$/i.test(rel.tag_name)) releaseTag = rel.tag_name;
-      rel.assets.forEach(a => { assetMap[a.name] = a.browser_download_url; });
-      androidDownload.href = assetMap["bastion-android.apk"];
-      document.getElementById("checksumsLink").href = assetMap["SHA256SUMS.txt"] || rel.html_url;
-      androidStatus.textContent = `${rel.tag_name} · Signed APK · Android 9 or later`;
-      selectOs(currentOs);
-    } catch {
-      androidStatus.textContent = "Release lookup unavailable · Open installation instructions";
-    } finally {
-      if (dialog.open && !androidNext.hidden) updateAndroidNext(false);
-    }
-  }
-  loadRelease();
 </script>
 </body>
 </html>
