@@ -1,6 +1,7 @@
 mod complete;
 mod gpu;
 mod config;
+mod host_os;
 mod portal;
 mod pty;
 mod service;

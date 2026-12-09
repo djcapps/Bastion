@@ -34,9 +34,14 @@ The **Local console** runs a restricted interpreter on Android. Type `help` for 
 
 ## Working from the deck
 
+- The workstation header shows its operating system and a compact ASCII logo. The host agent reads the Linux distribution from `os-release`, so Fedora and Arch get distinct marks. The phone remembers the last reported OS for each workstation.
 - Read storage, CPU, memory and individual GPUs. Available sensors depend on the host and driver. Pairing inventory remains visible offline.
 - Open an installed shell or detected CLI tool. With a compatible agent, **Resume session** returns to the running process after a transport disconnect. Agent restarts and session expiry end that continuity.
 - Use **Compact** for a small mark, **Showcase** for Dark Crusader, or **Off** for the space. Settings include Braille, Hybrid Shaded ASCII, motion controls and local text art import.
+
+<img src="docs/media/host-os.png" alt="Android workstation headers showing the Windows, Fedora and Arch Linux ASCII logos" width="380" />
+
+These Android captures show a Windows 11 Pro host, Fedora running under WSL, and a test agent with Arch Linux release metadata.
 
 ## Build
 

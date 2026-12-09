@@ -19,9 +19,11 @@ pub async fn collect_snapshot() -> HostSnapshot {
 }
 
 fn empty_snapshot() -> HostSnapshot {
+    let os = crate::host_os::current();
     HostSnapshot {
         host_name: "Unknown".into(),
-        os_name: std::env::consts::OS.into(),
+        os_name: os.name.clone(),
+        os_id: Some(os.id.clone()),
         cpu_model: String::new(),
         cpu_threads: 1,
         cpu_pct: 0.0,
@@ -52,13 +54,7 @@ fn collect_sync() -> HostSnapshot {
     sys.refresh_memory();
 
     let host_name = System::host_name().unwrap_or_else(|| "BastionHost".into());
-    let os_name = format!(
-        "{} {}",
-        System::name().unwrap_or_else(|| std::env::consts::OS.into()),
-        System::os_version().unwrap_or_default()
-    )
-    .trim()
-    .to_string();
+    let os = crate::host_os::current();
 
     let cpu_model = sys
         .cpus()
@@ -85,7 +81,8 @@ fn collect_sync() -> HostSnapshot {
 
     HostSnapshot {
         host_name,
-        os_name,
+        os_name: os.name.clone(),
+        os_id: Some(os.id.clone()),
         cpu_model,
         cpu_threads,
         cpu_pct,

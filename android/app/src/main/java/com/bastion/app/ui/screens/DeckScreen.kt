@@ -59,6 +59,14 @@ fun DeckScreen(
 ) {
     val host = hosts.find { it.id == selectedHostId } ?: hosts.firstOrNull()
     val snap = snapshots[host?.id]
+    val identity = snap?.reportedOs ?: host?.reportedOs
+    val logo = remember(identity, host?.os) { HostOsLogo.forHost(identity?.id, identity?.name, host?.os) }
+    val osLabel = identity?.name?.let { if (it.equals(logo.label, true)) logo.label else it }
+        ?: if (logo == HostOsLogo.UNKNOWN || logo == HostOsLogo.LINUX) {
+            (identity?.id ?: host?.os)?.takeIf {
+                it.isNotBlank() && !it.equals("null", true) && !it.equals("unknown", true) && !it.equals("linux", true)
+            } ?: logo.label
+        } else logo.label
     val online = host != null && host.id in connectedIds
     val busy = host?.id in connectingHostIds
     val error = hostErrors[host?.id]
@@ -126,9 +134,12 @@ fun DeckScreen(
                 Reading("Storage", phoneStorageSummary)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (mode == ArtMode.COMPACT) DeckMark(renderStyle, Modifier.size(44.dp), custom)
                     Column(Modifier.weight(1f)) {
-                        Text(host.name, style = BastionType.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (mode == ArtMode.COMPACT) DeckMark(renderStyle, Modifier.size(34.dp), custom)
+                            Text(host.name, style = BastionType.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(osLabel, style = BastionType.Term, color = BastionColors.Steel300)
                         Text(when {
                             online -> "Connected · verified agent"
                             busy -> "Connecting…"
@@ -136,6 +147,10 @@ fun DeckScreen(
                                 "Last seen " + DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
                             } ?: "Disconnected"
                         }, style = BastionType.TermSm, color = if (online) BastionColors.StatusOnline else BastionColors.Steel300)
+                    }
+                    if (mode != ArtMode.OFF) {
+                        GlyphMark(logo.ascii, Modifier.size(width = 78.dp, height = 72.dp),
+                            if (logo == HostOsLogo.UNKNOWN) "Workstation ASCII icon" else "${logo.label} ASCII logo")
                     }
                 }
                 if (!error.isNullOrBlank()) Text(error, style = BastionType.Body, color = BastionColors.StatusCritical)
@@ -145,9 +160,7 @@ fun DeckScreen(
                     Text("${disk.totalGb - disk.usedGb} GiB free", style = BastionType.Readout)
                 } else if (snap != null) {
                     Text("Memory · " + gb(snap.ramUsedGb) + " / " + gb(snap.ramTotalGb) + " GiB", style = BastionType.Heading)
-                } else {
-                    Text(host.cpuSummary ?: host.os, style = BastionType.Term)
-                }
+                } else host.cpuSummary?.let { Text(it, style = BastionType.Term) }
                 val primary = when {
                     online && resumeAvailable -> "Resume session"
                     online -> "Open shell"
@@ -186,7 +199,6 @@ fun DeckScreen(
                 if (snap != null) LiveReadings(snap) else {
                     HorizontalDivider(color = BastionColors.Hairline)
                     Text("PAIRING INVENTORY · CACHED", style = BastionType.Overline)
-                    Reading("System", host.os)
                     host.cpuSummary?.let { Reading("Processor", it) }
                     host.ramGb?.let { Reading("Memory", "$it GiB installed") }
                     host.knownGpus.forEachIndexed { i, gpu -> Reading("GPU " + (i + 1), gpu) }
@@ -243,7 +255,7 @@ fun LiveReadings(snap: HostSnapshotData) {
         Reading("Memory", "${gb(snap.ramUsedGb)} / ${gb(snap.ramTotalGb)} GiB")
         snap.disks.forEach { Reading("Storage · " + it.mount, "${it.usedGb} / ${it.totalGb} GiB · ${it.pct}% used") }
         snap.ups?.let { Reading("UPS · " + it.status, "${it.chargePct}% · ${it.watts} W · ${it.runtimeMin} min") }
-        Reading("System", snap.osName)
+        snap.reportedOs?.let { Reading("System", it.name ?: it.id.orEmpty()) }
     }
 }
 

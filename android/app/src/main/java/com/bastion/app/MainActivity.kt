@@ -208,8 +208,24 @@ private fun BastionAppRoot(
         }
     }
 
+    // Coalesce telemetry changes while the encrypted host store is waiting for a retry.
+    val pendingOs = remember { mutableMapOf<String, ReportedOs>() }
+    fun recordSnapshot(hostId: String, json: JSONObject, saveOs: Boolean = true) {
+        val snapshot = HostSnapshotData.fromJson(json)
+        snapshots[hostId] = snapshot
+        val reported = snapshot.reportedOs ?: return
+        if (!saveOs) return
+        val current = hosts.find { it.id == hostId } ?: return
+        if (hostId !in pendingOs && current.reportedOs == reported) return
+        if (pendingOs.put(hostId, reported) != null) return
+        changeHosts({ entries ->
+            entries.map { if (it.id == hostId) it.copy(reportedOs = pendingOs.getValue(hostId)) else it }
+        }) { pendingOs.remove(hostId) }
+    }
+
     fun finishPair(host: SavedHost) {
-        changeHosts({ entries -> entries.filterNot { it.id == host.id } + host }) {
+        val paired = host.copy(reportedOs = snapshots[host.id]?.reportedOs ?: host.reportedOs)
+        changeHosts({ entries -> entries.filterNot { it.id == paired.id } + paired }) {
             if (store.setupPending) closeSetupGuide()
             selectedHostId = host.id
             screen = ActiveScreen.DECK
@@ -219,7 +235,7 @@ private fun BastionAppRoot(
     fun hostFromUri(payload: JSONObject): SavedHost {
         val fresh = savedHostFromPairPayload(payload)
         val previous = hosts.find { it.certSha256.equals(fresh.certSha256, ignoreCase = true) }
-        return if (previous != null) fresh.copy(id = previous.id) else fresh
+        return if (previous != null) fresh.copy(id = previous.id, reportedOs = previous.reportedOs) else fresh
     }
 
     fun dismissTab(tid: Long) {
@@ -280,7 +296,7 @@ private fun BastionAppRoot(
                 appearance.noteSeen(host.id)
                 val snapObj = resp.optJSONObject("snapshot")
                 if (snapObj != null) {
-                    snapshots[host.id] = HostSnapshotData.fromJson(snapObj)
+                    recordSnapshot(host.id, snapObj, saveOs = pairToken == null)
                 }
                 syncLocalShellHosts()
                 onDone?.invoke(true, null)
@@ -364,7 +380,7 @@ private fun BastionAppRoot(
                                 val sObj = ev.optJSONObject("snapshot")
                                 if (hid != null && sObj != null) {
                                     appearance.noteSeen(hid)
-                                    snapshots[hid] = HostSnapshotData.fromJson(sObj)
+                                    recordSnapshot(hid, sObj)
                                     syncLocalShellHosts()
                                 }
                             }

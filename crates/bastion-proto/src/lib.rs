@@ -267,6 +267,9 @@ pub enum HarnessKind {
 pub struct HostSnapshot {
     pub host_name: String,
     pub os_name: String,
+    /// Linux os-release ID or a platform ID such as "windows" or "macos".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub os_id: Option<String>,
     pub cpu_model: String,
     pub cpu_threads: u16,
     pub cpu_pct: f32,
@@ -433,6 +436,17 @@ pub enum ServerMsg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_from_older_agent_retains_its_os_name() {
+        let snapshot: HostSnapshot = serde_json::from_value(serde_json::json!({
+            "host_name": "desk", "os_name": "Arch Linux", "cpu_model": "", "cpu_threads": 2,
+            "cpu_pct": 0, "ram_used_gb": 1, "ram_total_gb": 2, "uptime_secs": 1,
+            "macs": [], "gpus": [], "disks": [], "shells": [], "harnesses": [], "default_cwd": "/"
+        })).unwrap();
+        assert_eq!(snapshot.os_name, "Arch Linux");
+        assert_eq!(snapshot.os_id, None);
+    }
 
     #[test]
     fn legacy_output_and_open_default_to_transport_scoped_sessions() {

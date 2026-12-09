@@ -68,6 +68,24 @@ class PairedStateFileTest {
     @Test fun migrateMixedPlaintext() = verifyMigration(false)
     @Test fun migrateMixedCiphertext() = verifyMigration(true)
 
+    @Test fun offlineOsIdentityStaysWithEachWorkstation() {
+        val fedora = HostSnapshotData.fromJson(JSONObject()
+            .put("os_id", "fedora").put("os_name", "Fedora Linux 43")).reportedOs
+        val arch = HostSnapshotData.fromJson(JSONObject().put("os_name", "Arch Linux")).reportedOs
+        assertEquals(ReportedOs("fedora", "Fedora Linux 43"), fedora)
+        assertEquals(ReportedOs(null, "Arch Linux"), arch)
+        val hosts = listOf(
+            workstation.copy(os = "linux", reportedOs = fedora),
+            workstation.copy(id = "second-id", certSha256 = "34".repeat(32), name = "Other", os = "linux", reportedOs = arch),
+            workstation.copy(id = "legacy-id", certSha256 = "56".repeat(32), os = "windows")
+        )
+        store().load()
+        store().updateHosts(hosts)
+        assertEquals(hosts, store().load().hosts)
+        assertNull(HostSnapshotData.fromJson(JSONObject()
+            .put("os_name", "unknown").put("os_id", JSONObject.NULL)).reportedOs)
+    }
+
     @Test fun lockedLegacyReadPreservesDeviceAndCanRetry() {
         legacy(true)
         val original = entries.toMap()

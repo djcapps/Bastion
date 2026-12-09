@@ -221,6 +221,7 @@ async fn build_status_json(ctx: &PortalCtx, force_regen: bool) -> String {
         "ok": true,
         "host_name": snap.host_name,
         "os_name": snap.os_name,
+        "os_id": snap.os_id,
         "cpu_summary": payload.cpu_summary,
         "ram_gb": payload.ram_gb,
         "port": ctx.agent_port,

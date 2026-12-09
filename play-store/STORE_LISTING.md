@@ -6,7 +6,7 @@ Check workstation storage and GPU memory, then resume your shell from Android.
 
 **Full description**
 
-Bastion connects your phone directly to machines you run. Pair with the workstation’s QR code or paste its pairing URI. Read CPU, memory and disk usage. See each GPU separately and check supported UPS readings.
+Bastion connects your phone directly to machines you run. Pair with the workstation’s QR code or paste its pairing URI. Recognize each computer by its operating system and ASCII logo, including Windows, Fedora and Arch Linux. Read CPU, memory and disk usage. See each GPU separately and check supported UPS readings.
 
 Open Bash, PowerShell or another installed shell on the selected host. Reattach to a running session after losing connectivity with a compatible agent. Use the keyboard, extra keys, completion and macros to continue work. The local diagnostic console provides phone-side network tools.
 

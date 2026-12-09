@@ -35,17 +35,22 @@ fun systemMotionEnabled(): Boolean {
 fun DeckMark(style: RenderStyle, modifier: Modifier, custom: String? = null, wordmark: Boolean = false) {
     val context = LocalContext.current
     val name = if (wordmark) "wordmark" else "mark"
-    val lines = remember(style, custom, wordmark) {
-        val text = custom ?: context.assets.open("marks/" + name + "_" + style.name.lowercase() + ".txt")
+    val text = remember(style, custom, wordmark) {
+        custom ?: context.assets.open("marks/" + name + "_" + style.name.lowercase() + ".txt")
             .bufferedReader().use { it.readText() }
-        text.trimEnd('\n', '\r').lines()
     }
+    GlyphMark(text, modifier, if (custom != null) "Custom host mark" else "Bastion " + name)
+}
+
+@Composable
+internal fun GlyphMark(text: String, modifier: Modifier, description: String) {
+    val context = LocalContext.current
+    val lines = remember(text) { text.trimEnd('\n', '\r').lines() }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         typeface = AtlasCache.typeface(context)
         color = android.graphics.Color.rgb(242, 244, 248)
         fontFeatureSettings = "liga=0, clig=0"
     } }
-    val description = if (custom != null) "Custom host mark" else "Bastion " + name
     Canvas(modifier.semantics { contentDescription = description }) {
         val cols = lines.maxOfOrNull { it.length }?.coerceAtLeast(1) ?: 1
         val cell = min(size.width / cols, size.height / (lines.size * 2f))

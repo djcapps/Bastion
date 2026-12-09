@@ -7,6 +7,19 @@ enum class HostStatus { ONLINE, WARN, CRIT, OFFLINE }
 
 enum class RenderStyle { BRAILLE, HYBRID }
 
+data class ReportedOs(val id: String?, val name: String?) {
+    companion object {
+        fun fromJson(o: JSONObject): ReportedOs? {
+            fun field(key: String) = (o.opt(key) as? String)?.trim()?.takeIf {
+                it.isNotEmpty() && !it.equals("unknown", true) && !it.equals("null", true)
+            }
+            val id = field("os_id")
+            val name = field("os_name")
+            return if (id != null || name != null) ReportedOs(id, name) else null
+        }
+    }
+}
+
 data class SavedHost(
     val id: String,
     val name: String,
@@ -23,6 +36,7 @@ data class SavedHost(
     val knownShells: List<String> = emptyList(),
     val knownHarnesses: List<String> = emptyList(),
     val knownRuntimes: List<String> = emptyList(),
+    val reportedOs: ReportedOs? = null,
 ) {
     fun endpoints(): List<String> = listOfNotNull(tailscaleIp, lanIp).filter { it.isNotBlank() }
 
@@ -37,6 +51,8 @@ data class SavedHost(
         put("cert_sha256", certSha256)
         put("macs", JSONArray(macs))
         put("os", os)
+        put("os_id", reportedOs?.id)
+        put("os_name", reportedOs?.name)
         put("cpu_summary", cpuSummary ?: "")
         if (ramGb != null) put("ram_gb", ramGb)
         put("known_gpus", JSONArray(knownGpus))
@@ -61,6 +77,7 @@ data class SavedHost(
                 certSha256 = o.getString("cert_sha256").also { require(it.matches(Regex("[0-9a-fA-F]{64}"))) },
                 macs = readStrList(o, "macs"),
                 os = o.optString("os", "unknown"),
+                reportedOs = ReportedOs.fromJson(o),
                 cpuSummary = o.optString("cpu_summary").takeIf { it.isNotBlank() && it != "null" },
                 ramGb = if (o.has("ram_gb") && !o.isNull("ram_gb")) o.optInt("ram_gb").takeIf { it > 0 } else null,
                 knownGpus = readStrList(o, "known_gpus"),
@@ -112,7 +129,7 @@ data class HarnessOption(
 
 data class HostSnapshotData(
     val hostName: String,
-    val osName: String,
+    val reportedOs: ReportedOs?,
     val cpuModel: String,
     val cpuThreads: Int,
     val cpuPct: Float,
@@ -199,7 +216,7 @@ data class HostSnapshotData(
 
             return HostSnapshotData(
                 hostName = o.optString("host_name"),
-                osName = o.optString("os_name"),
+                reportedOs = ReportedOs.fromJson(o),
                 cpuModel = o.optString("cpu_model"),
                 cpuThreads = o.optInt("cpu_threads"),
                 cpuPct = o.optDouble("cpu_pct", 0.0).toFloat(),
