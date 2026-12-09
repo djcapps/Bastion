@@ -22,9 +22,13 @@ The public beta.1 release contains desktop agents only. Until the next release i
 
 ## Pair a workstation
 
-1. Download the host agent for your OS and CPU. Extract the archive on Linux or macOS, then run `./bastion-agent`. On Windows, launch `bastion-agent-windows-x64.exe`. [Host downloads](https://github.com/djcapps/Bastion/releases)
-2. The agent opens its pairing page at `http://127.0.0.1:9845`. In Bastion, choose **Pair workstation**, then scan the QR code or paste the pairing URI. The phone needs a reachable LAN or VPN route to the agent, normally on port 9842.
-3. Select the workstation to read its live telemetry. Tap **Open shell** to work there. A paired shell runs with the account that started the agent. For another machine, run `ssh user@host` in that shell to use the workstation’s installed OpenSSH client, prompts and known hosts.
+1. **Connect your phone and computer.** On the same trusted home or office network, you can pair directly. For access away from that network, one option is to install Tailscale on both devices and connect them to the same Tailscale network before pairing. [Get Tailscale](https://tailscale.com/download)
+2. **Run the agent on the computer you want to control.** Open **Assets** on the GitHub release. On Windows x64, launch `bastion-agent-windows-x64.exe`. On Linux or macOS, download the archive for your CPU, extract it, and run `./bastion-agent` in the extracted folder. Leave the agent running. [Host downloads](https://github.com/djcapps/Bastion/releases)
+3. **Scan the computer’s QR code with your phone.** The agent opens a pairing page in the computer’s browser and prints a QR code in its terminal. In Bastion, choose **Pair workstation** and tap **Scan QR code**. You can also choose **Copy URI** on the computer, paste it into Bastion, and tap **Pair host**.
+
+If the browser does not open, use the **Pairing UI** address printed in the computer’s terminal (usually `http://127.0.0.1:9845`). If you add Tailscale later, check that the page shows the computer’s **Tailscale IP**, choose **New QR**, and pair again. The phone needs to reach the computer on TCP port 9842 by default.
+
+Select the paired workstation to read live telemetry, then tap **Open shell** to work there. The shell runs with the account that started the agent. Repeat the setup on each computer you want to pair, or run `ssh user@host` in the shell to use the workstation’s installed OpenSSH client.
 
 The **Local console** runs a restricted interpreter on Android. Type `help` for the available diagnostics, including DNS, TCP reachability and Wake-on-LAN.
 

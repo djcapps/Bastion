@@ -47,6 +47,7 @@ fun DeckScreen(
     onToggleStyle: () -> Unit,
     onToggleMotion: () -> Unit,
     onOpenPair: () -> Unit,
+    onOpenSetupGuide: () -> Unit,
     onResume: () -> Unit,
     onOpenTerminalTab: () -> Unit,
     onLaunchLocalShell: () -> Unit,
@@ -89,6 +90,7 @@ fun DeckScreen(
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Deck options", tint = BastionColors.Bone) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Appearance") }, { menu = false; settings = true })
+                    DropdownMenuItem({ Text("Setup guide") }, { menu = false; onOpenSetupGuide() })
                     if (host != null) {
                         DropdownMenuItem({ Text("Pair workstation") }, { menu = false; onOpenPair() })
                         DropdownMenuItem({ Text("Local console") }, { menu = false; onLaunchLocalShell() })

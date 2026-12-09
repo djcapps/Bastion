@@ -16,6 +16,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -98,6 +99,13 @@ private fun BastionAppRoot(
     val appearance = remember { DeckAppearance(context) }
 
     var screen by remember { mutableStateOf(ActiveScreen.DECK) }
+    var showSetupGuide by rememberSaveable {
+        mutableStateOf(saved.hosts.isEmpty() && store.setupPending && deepLinkPairUri == null)
+    }
+    fun closeSetupGuide() {
+        showSetupGuide = false
+        store.finishSetupGuide()
+    }
     var hosts by remember { mutableStateOf(saved.hosts) }
     var selectedHostId by remember {
         mutableStateOf(hosts.firstOrNull { it.id == appearance.lastHost }?.id ?: hosts.firstOrNull()?.id)
@@ -110,8 +118,8 @@ private fun BastionAppRoot(
     var history by remember { mutableStateOf(store.loadHistory()) }
 
     // Android Back gesture/button returns cleanly to Deck instead of exiting the app
-    BackHandler(enabled = screen != ActiveScreen.DECK) {
-        screen = ActiveScreen.DECK
+    BackHandler(enabled = screen != ActiveScreen.DECK || showSetupGuide) {
+        if (showSetupGuide) closeSetupGuide() else screen = ActiveScreen.DECK
     }
 
     // Live connection & telemetry state keyed by SavedHost.id
@@ -141,6 +149,10 @@ private fun BastionAppRoot(
     // Pair screen state
     var pairBusy by remember { mutableStateOf(false) }
     var pairError by remember { mutableStateOf<String?>(null) }
+    fun openPairScreen() {
+        pairError = null
+        screen = ActiveScreen.PAIR
+    }
 
     // HTTP harness sheet state
     var activeHttpHost by remember { mutableStateOf<SavedHost?>(null) }
@@ -198,6 +210,7 @@ private fun BastionAppRoot(
 
     fun finishPair(host: SavedHost) {
         changeHosts({ entries -> entries.filterNot { it.id == host.id } + host }) {
+            if (store.setupPending) closeSetupGuide()
             selectedHostId = host.id
             screen = ActiveScreen.DECK
         }
@@ -310,13 +323,17 @@ private fun BastionAppRoot(
     LaunchedEffect(deepLinkPairUri) {
         val uri = deepLinkPairUri ?: return@LaunchedEffect
         onConsumeDeepLink()
+        showSetupGuide = false
+        openPairScreen()
         val parsedRaw = BastionNative.parsePairUri(uri)
         val parsed = runCatching { JSONObject(parsedRaw) }.getOrNull()
         if (parsed != null && parsed.optBoolean("ok", false)) {
             val p = parsed.getJSONObject("payload")
             val newHost = hostFromUri(p)
             val tok = p.optString("pair_token")
+            pairBusy = true
             connectAgentHost(newHost, pairToken = tok) { ok, err ->
+                pairBusy = false
                 if (ok) {
                     finishPair(newHost)
                 } else {
@@ -324,6 +341,8 @@ private fun BastionAppRoot(
                     screen = ActiveScreen.PAIR
                 }
             }
+        } else {
+            pairError = parsed?.optString("error") ?: "Invalid pairing URI"
         }
     }
 
@@ -597,7 +616,14 @@ private fun BastionAppRoot(
     val hostTabs = tabs.filter { it.hostId == selectedHostId && it.kind == SessionKind.AGENT && it.state != SessionState.ENDED && !it.closePending }
     val resumeTab = hostTabs.find { it.termId == activeTermId } ?: hostTabs.lastOrNull()
     when (screen) {
-        ActiveScreen.DECK -> DeckScreen(
+        ActiveScreen.DECK -> if (showSetupGuide) SetupGuideScreen(
+            firstLaunch = store.setupPending,
+            onClose = ::closeSetupGuide,
+            onPair = {
+                closeSetupGuide()
+                openPairScreen()
+            }
+        ) else DeckScreen(
             hosts = hosts,
             selectedHostId = selectedHostId,
             snapshots = snapshots,
@@ -620,10 +646,8 @@ private fun BastionAppRoot(
                 magicPulse = !magicPulse
                 store.setMagicPulse(magicPulse)
             },
-            onOpenPair = {
-                pairError = null
-                screen = ActiveScreen.PAIR
-            },
+            onOpenPair = ::openPairScreen,
+            onOpenSetupGuide = { showSetupGuide = true },
             onResume = {
                 resumeTab?.let { activeTermId = it.termId; screen = ActiveScreen.TERMINAL }
             },

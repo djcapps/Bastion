@@ -104,18 +104,33 @@
     .secondary-links a { color: var(--steel); text-decoration: none; }
     .secondary-links a:hover { color: var(--bone); text-decoration: underline; }
 
-    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 26px 0 30px; }
-    @media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
-    .step-card {
-      background: var(--glass); border: 1px solid var(--hairline); border-radius: 12px;
-      padding: 18px; display: flex; flex-direction: column; gap: 8px;
+    .guide-link, .setup a {
+      color: var(--bone); text-underline-offset: .2em; text-decoration-color: var(--edge);
     }
-    .step-num {
-      font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--accent);
-      letter-spacing: 0.12em; font-weight: 600;
+    .guide-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
+    .setup {
+      padding: clamp(18px, 4vw, 28px); background: var(--glass);
+      border: 1px solid var(--hairline); border-radius: 4px; margin-bottom: 24px;
     }
-    .step-card h3 { font-size: 16px; font-weight: 600; }
-    .step-card p { font-size: 13.5px; color: var(--steel); }
+    .setup-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .setup-header h2 { margin: 0; line-height: 1.2; }
+    .setup-header form { display: none; }
+    .setup ol { padding-left: 1.6em; }
+    .setup li { padding-left: 5px; margin-top: 16px; }
+    .setup li::marker { font: 600 13px "JetBrains Mono", monospace; color: var(--steel); }
+    .setup h3 { font-size: 16px; }
+    .setup p { color: var(--steel); font-size: 14px; margin-top: 4px; }
+    .setup a { display: inline-block; padding-block: 7px; }
+    .setup [hidden] { display: none; }
+    .setup .android-next { border-bottom: 1px solid var(--hairline); margin-top: 16px; padding-bottom: 12px; }
+    .setup-dialog {
+      margin: auto; width: min(540px, calc(100% - 24px)); max-height: calc(100% - 24px);
+      color: var(--bone); background: var(--glass); border: 1px solid var(--edge);
+      border-radius: 6px; overscroll-behavior: contain;
+    }
+    .setup-dialog::backdrop { background: rgba(0, 0, 0, .78); }
+    .setup-dialog .setup { border: 0; margin: 0; }
+    .setup-dialog .setup-header form { display: block; }
 
     .specs {
       display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;
@@ -137,7 +152,7 @@
     .btn-secondary { display:inline-flex; align-items:center; justify-content:center; padding:12px 20px; color:var(--bone); border:1px solid var(--edge); text-decoration:none; font-weight:600; border-radius:4px; }
     .release-note { color:var(--steel); font:12px/1.6 "JetBrains Mono",monospace; }
     :focus-visible { outline:2px solid #b5b2ed; outline-offset:3px; }
-    .download-card,.step-card,.specs,.btn-primary,.cmd-box { border-radius:4px; box-shadow:none; }
+    .download-card,.specs,.btn-primary,.cmd-box { border-radius:4px; box-shadow:none; }
     .os-tab,.btn-copy { min-height:44px; }
     .dl-meta,.overline,footer { color:var(--steel); }
     @media(max-width:480px){.actions a{width:100%}.container{padding-inline:16px}nav{margin-bottom:28px}}
@@ -163,6 +178,7 @@
       <a class="btn-secondary" href="#download">Download host agent</a>
     </div>
     <p class="release-note" id="androidStatus" aria-live="polite">Android 9 or later · Direct APK installation</p>
+    <a class="guide-link" id="openSetup" href="#pairing">Pairing guide</a>
   </section>
 
   <section class="download-card" id="download" aria-labelledby="hostHeading">
@@ -200,20 +216,34 @@
     </div>
   </section>
 
-  <section class="steps" aria-label="Pair a workstation">
-    <div class="step-card">
-      <h3>Download &amp; Launch</h3>
-      <p>Double-click <code>bastion-agent</code> (or run the 1-line installer). It listens on port <code>9842</code> and opens your local Black Glass pairing page.</p>
+  <section class="setup" id="pairing" aria-labelledby="setupTitle">
+    <div class="setup-header">
+      <h2 id="setupTitle" tabindex="-1">Pair your workstation</h2>
+      <form method="dialog"><button type="submit" class="btn-copy">Close</button></form>
     </div>
-    <div class="step-card">
-      <h3>Scan the QR Code</h3>
-      <p>Open <strong>Bastion</strong> on Android, tap <strong>Pair workstation → Scan QR code</strong>, and point your camera at the pairing QR on your screen.</p>
-    </div>
-    <div class="step-card">
-      <h3>Enable Start on Boot</h3>
-      <p>Click <strong>Install &amp; Start on Boot</strong> inside the pairing dashboard so your workstation stays reachable over LAN and Tailscale automatically.</p>
-    </div>
+    <p id="androidNext" class="android-next" hidden>
+      <span id="androidNextText"></span>
+      <a id="androidNextLink" href="https://github.com/djcapps/Bastion#install-android">Android installation options on GitHub</a>
+    </p>
+    <ol>
+      <li>
+        <h3>Connect both devices</h3>
+        <p>At home, connect your phone and computer to the same trusted network. For access away from home, you can install Tailscale on both and connect them to the same Tailscale network before pairing.</p>
+        <a href="https://tailscale.com/download">Get Tailscale</a>
+      </li>
+      <li>
+        <h3>Open the host agent on your computer</h3>
+        <p>On Windows, open the downloaded <code>.exe</code>. On macOS or Linux, extract the archive and run <code>./bastion-agent</code>. Keep it running, or choose <strong>Install &amp; Start on Boot</strong> in its dashboard to start it at login.</p>
+        <a id="setupHostLink" href="https://github.com/djcapps/Bastion/releases">Get the host tools on GitHub</a>
+      </li>
+      <li>
+        <h3>Scan the computer’s QR code</h3>
+        <p>The agent opens a pairing dashboard on your computer. In Bastion on your phone, tap <strong>Pair workstation</strong>, then <strong>Scan QR code</strong>. You can also paste the dashboard’s pairing URI.</p>
+        <a id="setupGuideLink" href="https://github.com/djcapps/Bastion#pair-a-workstation">Full pairing instructions</a>
+      </li>
+    </ol>
   </section>
+  <dialog id="setupDialog" class="setup-dialog" aria-labelledby="setupTitle"></dialog>
 
   <section class="specs">
     <div class="spec-item">
@@ -366,29 +396,70 @@
   document.getElementById("checksumsLink").href = `${RELEASES_BASE}/SHA256SUMS.txt`;
   document.getElementById("sourceLink").href = SOURCE_PAGE;
   document.getElementById("footerGitHub").href = SOURCE_PAGE;
+  document.getElementById("setupHostLink").href = RELEASES_PAGE;
+  document.getElementById("setupGuideLink").href = `${SOURCE_PAGE}#pair-a-workstation`;
+
+  const androidDownload = document.getElementById("androidDownload");
+  const androidStatus = document.getElementById("androidStatus");
+  const androidInstructions = `${SOURCE_PAGE}#install-android`;
+  androidDownload.href = androidInstructions;
+  function updateAndroidNext(downloadStarted) {
+    const link = document.getElementById("androidNextLink");
+    const apk = assetMap["bastion-android.apk"];
+    document.getElementById("androidNextText").textContent = downloadStarted
+      ? "Open the downloaded APK on your phone, then open Bastion."
+      : androidStatus.textContent + ".";
+    link.hidden = downloadStarted;
+    link.href = apk || androidInstructions;
+    link.textContent = apk ? "Download signed Android APK" : "Android installation options on GitHub";
+  }
+
+  const dialog = document.getElementById("setupDialog");
+  const androidNext = document.getElementById("androidNext");
+  const guideLink = document.getElementById("openSetup");
+  if (typeof dialog.showModal === "function") {
+    dialog.append(document.getElementById("pairing"));
+    guideLink.setAttribute("aria-haspopup", "dialog");
+    function showSetup(trigger, event) {
+      if (event && (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
+      const fromAndroid = trigger === androidDownload;
+      const hasApk = Boolean(assetMap["bastion-android.apk"]);
+      if (trigger === guideLink || (fromAndroid && !hasApk)) event?.preventDefault();
+      androidNext.hidden = !fromAndroid;
+      if (fromAndroid) updateAndroidNext(hasApk);
+      dialog.showModal();
+      document.getElementById("setupTitle").focus();
+    }
+    for (const trigger of [guideLink, androidDownload, document.getElementById("dlBtn")]) {
+      trigger.addEventListener("click", event => showSetup(trigger, event));
+    }
+    if (location.hash === "#pairing") showSetup(guideLink);
+  }
 
   selectOs(detectVisitorOs());
 
   // A prerelease can contain Android even while "latest" points to an older desktop release.
   async function loadRelease() {
-    const status = document.getElementById("androidStatus");
+    androidStatus.textContent = "Checking for a public Android release…";
     try {
       const response = await fetch(`https://api.github.com/repos/${REPO}/releases`);
       if (!response.ok) throw Error();
       const releases = await response.json();
       const rel = releases.find(r => !r.draft && r.assets.some(a => a.name === "bastion-android.apk"));
       if (!rel) {
-        status.textContent = "Public APK pending · Installation and local build instructions";
+        androidStatus.textContent = "Public APK pending · Installation and local build instructions";
         return;
       }
       if (/^v[0-9][0-9.a-z-]*$/i.test(rel.tag_name)) releaseTag = rel.tag_name;
       rel.assets.forEach(a => { assetMap[a.name] = a.browser_download_url; });
-      document.getElementById("androidDownload").href = assetMap["bastion-android.apk"];
+      androidDownload.href = assetMap["bastion-android.apk"];
       document.getElementById("checksumsLink").href = assetMap["SHA256SUMS.txt"] || rel.html_url;
-      status.textContent = `${rel.tag_name} · Signed APK · Android 9 or later`;
+      androidStatus.textContent = `${rel.tag_name} · Signed APK · Android 9 or later`;
       selectOs(currentOs);
     } catch {
-      status.textContent = "Release lookup unavailable · Open installation instructions";
+      androidStatus.textContent = "Release lookup unavailable · Open installation instructions";
+    } finally {
+      if (dialog.open && !androidNext.hidden) updateAndroidNext(false);
     }
   }
   loadRelease();

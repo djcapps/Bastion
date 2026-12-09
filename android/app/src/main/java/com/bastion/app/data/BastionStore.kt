@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import com.bastion.app.nativebridge.BastionNative
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,6 +56,7 @@ private object KeystoreSealer : StateCipher {
 }
 
 class BastionStore(context: Context) {
+    private val setupPendingKey = "first_workstation_setup_pending"
     private val prefs = context.getSharedPreferences("bastion_prefs", Context.MODE_PRIVATE)
     private val paired = PairedStateFile(
         File(context.noBackupFilesDir, "pairing.v2"), KeystoreSealer,
@@ -71,8 +73,13 @@ class BastionStore(context: Context) {
         }
     ) {
         val pair = JSONObject(BastionNative.generateKeypair())
+        // Only a fresh identity needs onboarding. Existing and migrated devices keep their deck.
+        prefs.edit { putBoolean(setupPendingKey, true) }
         pair.getString("secret_hex") to pair.getString("pubkey_hex")
     }
+
+    val setupPending: Boolean get() = prefs.getBoolean(setupPendingKey, false)
+    fun finishSetupGuide() = prefs.edit { remove(setupPendingKey) }
 
     internal fun loadPairedState() = paired.load()
     fun saveHosts(hosts: List<SavedHost>) = paired.updateHosts(hosts)
