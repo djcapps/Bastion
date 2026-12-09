@@ -33,9 +33,11 @@ internal interface StateCipher {
 
 internal interface PairingPreferences {
     fun read(key: String): String?
-    val committedDigest: String?
-    fun finishCommit(digest: String)
+    val legacyCommitMarker: String?
+    fun finishMigration()
 }
+
+internal const val FILE_MARKER_INSTALLED = "file-v1"
 
 /** The encrypted file becomes authoritative before any legacy preference is removed. */
 internal class PairedStateFile(
@@ -45,6 +47,7 @@ internal class PairedStateFile(
     private val createIdentity: () -> Pair<String, String>
 ) {
     private val recoveryFile = File(file.parentFile, "${file.name}.mirror")
+    private val commitFile = File(file.parentFile, "${file.name}.commit")
 
     private fun readBytes(path: File): ByteArray? = try {
         Files.readAllBytes(path.toPath())
@@ -62,22 +65,25 @@ internal class PairedStateFile(
     private fun readCurrent(): PairedState? {
         val primary = readBytes(file)
         val recovery = readBytes(recoveryFile)
-        val committed = prefs.committedDigest
+        val marker = readBytes(commitFile)?.toString(Charsets.US_ASCII)
+        val committed = marker ?: prefs.legacyCommitMarker
+        check(committed != FILE_MARKER_INSTALLED) { "Pairing commit marker is missing or invalid" }
         if (primary == null && recovery == null) {
             check(committed == null) { "Previously saved pairing state is missing" }
             return null
         }
         // The digest selects the committed generation even if the other file is readable but stale.
         val sealed = when {
-            committed == null -> primary ?: checkNotNull(recovery) // Upgrade from a single-file installation.
+            committed == null && primary != null && recovery == null -> primary // Single-file beta.2.
             primary != null && digest(primary) == committed -> primary
             recovery != null && digest(recovery) == committed -> recovery
             else -> error("No verified copy of the committed pairing state")
         }
         val state = decode(sealed) // Authenticate with the device Keystore before repairing either file.
+        if (marker == null) replace(commitFile, digest(sealed).toByteArray(Charsets.US_ASCII))
         if (!sealed.contentEquals(primary)) replace(file, sealed)
         if (!sealed.contentEquals(recovery)) replace(recoveryFile, sealed)
-        prefs.finishCommit(committed ?: digest(sealed))
+        prefs.finishMigration()
         return state
     }
 
@@ -125,8 +131,9 @@ internal class PairedStateFile(
         val sealed = cipher.seal(payload.toString()).toByteArray(Charsets.UTF_8)
         // Until the digest commits, readers can still recover the previous generation from the mirror.
         replace(file, sealed)
-        prefs.finishCommit(digest(sealed))
+        replace(commitFile, digest(sealed).toByteArray(Charsets.US_ASCII))
         replace(recoveryFile, sealed)
+        prefs.finishMigration()
     }
 
     private fun replace(destination: File, sealed: ByteArray) {

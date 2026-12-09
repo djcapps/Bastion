@@ -7,6 +7,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.util.Base64
 
 class PairedStateFileTest {
@@ -19,7 +20,7 @@ class PairedStateFileTest {
     private var lockedWrite = false
     private var failCleanup = false
     private var identityCreations = 0
-    private var committed: String? = null
+    private var legacyMarker: String? = null
     // Deterministic stand-in exposing read/write failure boundaries without an Android device.
     private val cipher = object : StateCipher {
         override fun seal(plain: String): String {
@@ -33,13 +34,14 @@ class PairedStateFileTest {
     }
     private val file get() = File(temp.root, "pairing.v2")
     private val mirror get() = File(temp.root, "pairing.v2.mirror")
+    private val marker get() = File(temp.root, "pairing.v2.commit")
     private fun store() = PairedStateFile(file, cipher, object : PairingPreferences {
-        override val committedDigest get() = committed
+        override val legacyCommitMarker get() = legacyMarker
         override fun read(key: String) = entries[key]
-        override fun finishCommit(digest: String) {
+        override fun finishMigration() {
             check(!failCleanup)
             entries.clear()
-            committed = digest
+            legacyMarker = FILE_MARKER_INSTALLED
         }
     }) {
         identityCreations++
@@ -81,7 +83,8 @@ class PairedStateFileTest {
         assertEquals(PairedState(secret, pub, listOf(workstation, other)), store().load())
         assertArrayEquals(original, file.readBytes())
         assertArrayEquals(original, mirror.readBytes())
-        assertNotNull(committed)
+        assertTrue(marker.isFile)
+        assertEquals(FILE_MARKER_INSTALLED, legacyMarker)
         assertEquals(0, identityCreations)
     }
 
@@ -122,23 +125,81 @@ class PairedStateFileTest {
         val s = store()
         s.load()
         val before = file.readBytes()
-        val oldDigest = committed
+        val oldDigest = marker.readBytes()
         s.updateHosts { it.withPairing(workstation) }
         val after = file.readBytes()
-        val newDigest = committed
+        val newDigest = marker.readBytes()
         // The primary was written, but the commit marker still points at the old roster.
         mirror.writeBytes(before)
-        committed = oldDigest
+        marker.writeBytes(oldDigest)
         assertTrue(store().load().hosts.isEmpty())
         assertArrayEquals(before, file.readBytes())
         // Once the marker commits, either copy can finish the interrupted write.
-        committed = newDigest
+        marker.writeBytes(newDigest)
         file.writeBytes(after)
         assertEquals(listOf(workstation), store().load().hosts)
         assertArrayEquals(after, mirror.readBytes())
         file.writeBytes(before)
         assertEquals(listOf(workstation), store().load().hosts)
         assertArrayEquals(after, file.readBytes())
+    }
+
+    @Test fun upgradeFromPreferenceDigestHonorsTheLastCommittedRoster() {
+        val s = store()
+        s.load()
+        s.updateHosts { listOf(workstation) }
+        val acknowledged = file.readBytes()
+        val digest = marker.readText()
+        s.updateHosts { emptyList() }
+        // Recreate a beta.3 install interrupted after replacing its primary file.
+        mirror.writeBytes(acknowledged)
+        legacyMarker = digest
+        assertTrue(marker.delete())
+        assertEquals(listOf(workstation), store().load().hosts)
+        assertArrayEquals(acknowledged, file.readBytes())
+        assertEquals(digest, marker.readText())
+        assertEquals(FILE_MARKER_INSTALLED, legacyMarker)
+    }
+
+    @Test fun failedMarkerWriteRetriesFromLastAcknowledgedRoster() {
+        val s = store()
+        s.load()
+        s.updateHosts { listOf(workstation) }
+        val acknowledged = file.readBytes()
+        val savedMarker = File(temp.root, "old-marker")
+        assertThrows(IOException::class.java) {
+            s.updateHosts {
+                // Make the atomic rename fail after the new primary was staged.
+                assertTrue(marker.renameTo(savedMarker))
+                assertTrue(marker.mkdir())
+                File(marker, "busy").writeText("busy")
+                emptyList()
+            }
+        }
+        assertFalse(acknowledged.contentEquals(file.readBytes()))
+        assertArrayEquals(acknowledged, mirror.readBytes())
+        assertTrue(File(marker, "busy").delete())
+        assertTrue(marker.delete())
+        assertTrue(savedMarker.renameTo(marker))
+
+        val other = workstation.copy(id = "second", certSha256 = "34".repeat(32))
+        assertEquals(listOf(workstation, other), s.updateHosts { it.withPairing(other) })
+        assertEquals(listOf(workstation, other), store().load().hosts)
+        assertEquals(1, identityCreations)
+    }
+
+    @Test fun missingOrCorruptInstalledMarkerPreservesFilesAndIdentity() {
+        val s = store()
+        s.load()
+        s.updateHosts { listOf(workstation) }
+        val acknowledged = file.readBytes()
+        assertTrue(marker.delete())
+        assertThrows(IllegalStateException::class.java) { store().load() }
+        marker.writeText("truncated")
+        assertThrows(IllegalStateException::class.java) { store().load() }
+        assertArrayEquals(acknowledged, file.readBytes())
+        assertArrayEquals(acknowledged, mirror.readBytes())
+        assertEquals(1, identityCreations)
     }
 
     @Test fun changesMergeAgainstCommittedRosterAndRePairByFingerprint() {

@@ -62,14 +62,14 @@ class BastionStore(context: Context) {
         File(context.noBackupFilesDir, "pairing.v2"), KeystoreSealer,
         object : PairingPreferences {
             private val digestKey = "pairing_record_digest"
-            override val committedDigest: String? get() = prefs.getString(digestKey, null)
+            override val legacyCommitMarker: String? get() = prefs.getString(digestKey, null)
             override fun read(key: String) = prefs.getString(key, null)
-            override fun finishCommit(digest: String) {
+            override fun finishMigration() {
                 val keys = listOf("ed25519_secret", "ed25519_pubkey", "hosts_json")
-                if (committedDigest != digest || keys.any(prefs::contains)) {
-                    val edit = prefs.edit().putString(digestKey, digest)
+                if (legacyCommitMarker != FILE_MARKER_INSTALLED || keys.any(prefs::contains)) {
+                    val edit = prefs.edit().putString(digestKey, FILE_MARKER_INSTALLED)
                     keys.forEach { edit.remove(it) }
-                    check(edit.commit()) { "Could not commit pairing state" }
+                    check(edit.commit()) { "Could not finish pairing state migration" }
                 }
             }
         }
