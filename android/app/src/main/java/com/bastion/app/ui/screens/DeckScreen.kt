@@ -149,8 +149,7 @@ fun DeckScreen(
                         }, style = BastionType.TermSm, color = if (online) BastionColors.StatusOnline else BastionColors.Steel300)
                     }
                     if (mode != ArtMode.OFF) {
-                        GlyphMark(logo.ascii, Modifier.size(width = 78.dp, height = 72.dp),
-                            if (logo == HostOsLogo.UNKNOWN) "Workstation ASCII icon" else "${logo.label} ASCII logo")
+                        HostOsArtwork(logo, osLabel, host, snap)
                     }
                 }
                 if (!error.isNullOrBlank()) Text(error, style = BastionType.Body, color = BastionColors.StatusCritical)

@@ -103,19 +103,10 @@ pub fn build_pair_payload_and_svg(
     identity: &config::AgentIdentity,
     agent_port: u16,
     snap: &bastion_proto::HostSnapshot,
-    ensure_fresh: bool,
+    pending: config::PendingPairToken,
 ) -> (PairUriPayload, String, String, u64) {
     let now = config::now_unix();
-    let store = config::load_store();
-    let (token, expires_at) = match store.pending_pair {
-        Some(p) if !ensure_fresh && p.expires_at_unix > now + 60 => (p.token, p.expires_at_unix),
-        _ => {
-            let tok = config::generate_pair_token(3600).unwrap_or_default();
-            (tok, now + 3600)
-        }
-    };
-
-    let payload = build_pair_payload_from_snapshot(identity, agent_port, token, snap);
+    let payload = build_pair_payload_from_snapshot(identity, agent_port, pending.token, snap);
     let uri = payload.to_uri();
     let svg_str = QrCode::new(uri.as_bytes())
         .map(|code| {
@@ -128,7 +119,7 @@ pub fn build_pair_payload_and_svg(
         })
         .unwrap_or_default();
 
-    let remaining = expires_at.saturating_sub(now);
+    let remaining = pending.expires_at_unix.saturating_sub(now);
     (payload, uri, svg_str, remaining)
 }
 
@@ -169,13 +160,14 @@ async fn handle_http(mut stream: TcpStream, ctx: Arc<PortalCtx>) -> anyhow::Resu
             let html = PORTAL_HTML.replace("__BASTION_CSRF__", &ctx.csrf_token);
             send_response(&mut stream, "200 OK", "text/html; charset=utf-8", &html).await?;
         }
-        ("GET", "/api/status") => {
-            let json = build_status_json(&ctx, false).await;
-            send_response(&mut stream, "200 OK", "application/json", &json).await?;
-        }
-        ("POST", "/api/regen-qr") => {
-            let json = build_status_json(&ctx, true).await;
-            send_response(&mut stream, "200 OK", "application/json", &json).await?;
+        ("GET", "/api/status") | ("POST", "/api/regen-qr") => {
+            match build_status_json(&ctx, method == "POST").await {
+                Ok(json) => send_response(&mut stream, "200 OK", "application/json", &json).await?,
+                Err(error) => {
+                    let body = serde_json::json!({"ok": false, "error": format!("Cannot read or update pairing storage: {error:#}")});
+                    send_response(&mut stream, "503 Service Unavailable", "application/json", &body.to_string()).await?;
+                }
+            }
         }
         ("POST", "/api/install-service") => {
             let resp = match service::install_service(ctx.agent_port, ctx.portal_port) {
@@ -194,12 +186,8 @@ async fn handle_http(mut stream: TcpStream, ctx: Arc<PortalCtx>) -> anyhow::Resu
         ("POST", "/api/revoke") => {
             let v = serde_json::from_str::<serde_json::Value>(body_str).unwrap_or_default();
             let pubkey = v["pubkey_hex"].as_str().unwrap_or("");
-            let mut store = config::load_store();
-            let before = store.clients.len();
-            store.clients.retain(|c| c.pubkey_hex != pubkey);
-            config::save_store(&store)?;
-            ctx.sessions.revoke(pubkey);
-            let removed = before.saturating_sub(store.clients.len());
+            let removed = config::revoke_client(pubkey)?;
+            ctx.sessions.revoke(&pubkey.to_ascii_lowercase());
             let resp = serde_json::json!({ "ok": true, "removed": removed }).to_string();
             send_response(&mut stream, "200 OK", "application/json", &resp).await?;
         }
@@ -210,14 +198,14 @@ async fn handle_http(mut stream: TcpStream, ctx: Arc<PortalCtx>) -> anyhow::Resu
     Ok(())
 }
 
-async fn build_status_json(ctx: &PortalCtx, force_regen: bool) -> String {
+async fn build_status_json(ctx: &PortalCtx, force_regen: bool) -> anyhow::Result<String> {
     let snap = telemetry::collect_snapshot().await;
     let (payload, uri, qr_svg, expires_in_secs) =
-        build_pair_payload_and_svg(&ctx.identity, ctx.agent_port, &snap, force_regen);
-    let store = config::load_store();
+        build_pair_payload_and_svg(&ctx.identity, ctx.agent_port, &snap, config::pair_token(force_regen, 3600)?);
+    let store = config::load_store()?;
     let svc = service::query_service_status();
 
-    serde_json::json!({
+    Ok(serde_json::json!({
         "ok": true,
         "host_name": snap.host_name,
         "os_name": snap.os_name,
@@ -239,7 +227,7 @@ async fn build_status_json(ctx: &PortalCtx, force_regen: bool) -> String {
         "gpus": snap.gpus.iter().map(|g| &g.name).collect::<Vec<_>>(),
         "service": svc,
     })
-    .to_string()
+    .to_string())
 }
 
 async fn send_response(
@@ -430,7 +418,14 @@ async function api(path, method = "GET", body = null) {
 }
 
 function render(d) {
-  if (!d || !d.ok) return;
+  if (!d || !d.ok) {
+    lastUri = "";
+    lastQrUri = "";
+    document.getElementById("qrBox").textContent = "Pairing unavailable";
+    document.getElementById("uriBox").textContent = "";
+    document.getElementById("ttlText").textContent = d?.error || "Host pairing storage is unavailable.";
+    return;
+  }
   document.getElementById("hostName").textContent = d.host_name;
   document.getElementById("qrBytes").textContent = d.qr_bytes || "--";
   document.getElementById("osName").textContent = d.os_name;
@@ -511,6 +506,7 @@ async function copyUri() {
 async function regenQr() {
   const d = await api("/api/regen-qr", "POST");
   render(d);
+  if (!d.ok) return;
   document.getElementById("qrToast").textContent = "Fresh 60-minute QR code generated.";
   setTimeout(() => document.getElementById("qrToast").textContent = "", 2400);
 }

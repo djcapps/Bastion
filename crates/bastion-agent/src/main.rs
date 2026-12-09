@@ -163,7 +163,7 @@ async fn run_serve(
     // If another bastion-agent instance is already serving on `port`, refresh the QR token
     // and open its existing local pairing dashboard cleanly instead of crashing on bind!
     if is_port_listening(port).await {
-        let _ = config::generate_pair_token(3600);
+        config::generate_pair_token(3600)?;
         if is_port_listening(portal_port).await {
             let url = format!("http://127.0.0.1:{}", portal_port);
             println!("bastion-agent is already running on port {}. Opening {}", port, url);
@@ -174,7 +174,7 @@ async fn run_serve(
         }
     }
 
-    let store = config::load_store();
+    let store = config::load_store()?;
     if pair || store.clients.is_empty() {
         let token = config::generate_pair_token(3600)?;
         print_qr_pairing(&identity, port, &token, open_qr).await;
@@ -247,7 +247,7 @@ async fn main() -> Result<()> {
         }
         Some(Cmd::Status) => {
             let snap = telemetry::collect_snapshot().await;
-            let store = config::load_store();
+            let store = config::load_store()?;
             let svc = service::query_service_status();
             println!("Host:       {} ({})", snap.host_name, snap.os_name);
             println!("CPU:        {} ({}T)  {:.1}%", snap.cpu_model, snap.cpu_threads, snap.cpu_pct);
@@ -337,53 +337,30 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor, pty_mgr: Arc<p
             pair_token,
             signature_hex,
         } => {
-            let mut store = config::load_store();
-            let now = config::now_unix();
-            let valid_tok = store
-                .pending_pair
-                .as_ref()
-                .map(|p| p.token == pair_token && p.expires_at_unix >= now)
-                .unwrap_or(false);
-            let already_authorized = store
-                .clients
-                .iter()
-                .any(|c| c.pubkey_hex.eq_ignore_ascii_case(&client_pubkey_hex));
-
             if !config::verify_ed25519_sig(&client_pubkey_hex, &nonce_hex, &signature_hex) {
                 Err("Invalid Ed25519 signature during pairing.".into())
-            } else if !valid_tok && !already_authorized {
-                Err("Pairing token invalid or expired. Run `bastion-agent pair`.".into())
             } else {
-                if valid_tok {
-                    store.pending_pair = None;
+                match config::authorize_client(&client_pubkey_hex, device_name, &pair_token) {
+                    Ok(true) => Ok(client_pubkey_hex.to_ascii_lowercase()),
+                    Ok(false) => Err("Pairing token invalid or expired. Run `bastion-agent pair`.".into()),
+                    Err(error) => {
+                        eprintln!("Cannot authorize device: {error:#}");
+                        Err("Host pairing storage is unavailable. Check the host agent and retry.".into())
+                    }
                 }
-                store.clients.retain(|c| !c.pubkey_hex.eq_ignore_ascii_case(&client_pubkey_hex));
-                store.clients.push(config::AuthorizedClient {
-                    device_name: device_name.clone(),
-                    pubkey_hex: client_pubkey_hex.clone(),
-                    paired_at_unix: now,
-                });
-                config::save_store(&store)?;
-                Ok(client_pubkey_hex.to_ascii_lowercase())
             }
         }
         ClientMsg::AuthResponse {
             client_pubkey_hex,
             signature_hex,
         } => {
-            let store = config::load_store();
-            if let Some(client) = store
-                .clients
-                .iter()
-                .find(|c| c.pubkey_hex.eq_ignore_ascii_case(&client_pubkey_hex))
-            {
-                if config::verify_ed25519_sig(&client_pubkey_hex, &nonce_hex, &signature_hex) {
-                    Ok(client.pubkey_hex.to_ascii_lowercase())
-                } else {
-                    Err("Invalid Ed25519 signature.".into())
-                }
-            } else {
-                Err("Unrecognized client key. Scan a fresh QR code to pair.".into())
+            match config::load_store() {
+                Err(_) => Err("Host pairing storage is unavailable. Check the host agent and retry.".into()),
+                Ok(store) if !store.clients.iter().any(|c| c.pubkey_hex.eq_ignore_ascii_case(&client_pubkey_hex)) =>
+                    Err("Unrecognized client key. Scan a fresh QR code to pair.".into()),
+                Ok(_) if !config::verify_ed25519_sig(&client_pubkey_hex, &nonce_hex, &signature_hex) =>
+                    Err("Invalid Ed25519 signature.".into()),
+                Ok(_) => Ok(client_pubkey_hex.to_ascii_lowercase()),
             }
         }
         _ => Err("Expected PairRequest or AuthResponse".into()),

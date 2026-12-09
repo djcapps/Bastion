@@ -1,5 +1,6 @@
 package com.bastion.app.data
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +27,7 @@ class HostOsLogoTest {
 
     @Test fun unmatchedDerivativesAndSimilarWordsDontClaimAnotherDistrosMark() {
         assertEquals(HostOsLogo.LINUX, HostOsLogo.forHost("example", "Fedora Linux Remix", "linux"))
-        assertEquals(HostOsLogo.LINUX, HostOsLogo.forHost(null, "Archcraft", "linux"))
+        assertEquals(HostOsLogo.LINUX, HostOsLogo.forHost(null, "ArchLabs Linux", "linux"))
         assertEquals(HostOsLogo.LINUX, HostOsLogo.forHost(null, "Custom Linux based on Ubuntu"))
         assertEquals(HostOsLogo.UNKNOWN, HostOsLogo.forHost(null, "Architecture Workstation"))
         assertEquals(HostOsLogo.LINUX, HostOsLogo.forHost(null, "Windows Subsystem for Linux"))
@@ -40,13 +41,38 @@ class HostOsLogoTest {
         assertEquals(HostOsLogo.UNKNOWN, HostOsLogo.forHost("unknown", ""))
     }
 
-    @Test fun everyMarkFitsTheCompactDeckAndPreservesDistinctPrintableGlyphs() {
-        val logos = HostOsLogo.entries
-        assertEquals(logos.size, logos.distinctBy { it.ascii }.size)
-        for (logo in logos) {
-            val lines = logo.ascii.lines()
-            assertTrue(logo.name, lines.size in 1..7 && lines.all { it.length <= 15 })
-            assertTrue(logo.name, lines.all { line -> line.all { it.code in 32..126 } })
+    @Test fun detectsEveryCataloguedIdAndLegacyName() {
+        for (logo in HostOsLogo.entries.filterNot { it == HostOsLogo.UNKNOWN }) {
+            assertEquals(logo, HostOsLogo.forHost(logo.slug, null))
+            assertEquals(logo, HostOsLogo.forHost(null, "${logo.label} 12.1"))
+            for (alias in logo.alternateIds) assertEquals(logo, HostOsLogo.forHost(alias, null))
         }
+        assertEquals(HostOsLogo.POP, HostOsLogo.forHost("pop", "Pop!_OS 24.04 LTS", "linux"))
+        assertEquals(HostOsLogo.RHEL, HostOsLogo.forHost(null, "Red Hat Enterprise Linux 9.5", "linux"))
+        assertEquals(HostOsLogo.MINT, HostOsLogo.forHost(null, "Linux Mint 22.1", "linux"))
+    }
+
+    @Test fun compactAndDetailedArtworkShipForEveryLogo() {
+        val assets = File("src/main/assets")
+        val paths = mutableSetOf<String>()
+        val marks = mutableSetOf<String>()
+        for (logo in HostOsLogo.entries) {
+            for (detail in listOf(false, true)) {
+                val path = logo.assetPath(detail)
+                assertTrue(path, paths.add(path))
+                val asset = assets.resolve(path)
+                assertTrue("Missing artwork: $path", asset.isFile)
+                val art = asset.readText().trimEnd('\r', '\n')
+                assertTrue("Empty or duplicate artwork: $path", art.isNotBlank() && marks.add(art))
+                val rows = art.lines()
+                val maxRows = if (detail) 28 else 16
+                val maxCols = if (detail) 56 else 32
+                assertTrue(path, rows.size in 1..maxRows && rows.all { it.length <= maxCols })
+                assertTrue(path, rows.all { row -> row.all { it.code in 32..126 } })
+            }
+        }
+        val packaged = assets.resolve("os-logos").listFiles().orEmpty()
+            .filter { it.name.endsWith("-compact.txt") || it.name.endsWith("-detail.txt") }
+        assertEquals(paths, packaged.map { it.relativeTo(assets).invariantSeparatorsPath }.toSet())
     }
 }

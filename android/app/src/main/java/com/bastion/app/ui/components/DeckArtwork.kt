@@ -43,7 +43,7 @@ fun DeckMark(style: RenderStyle, modifier: Modifier, custom: String? = null, wor
 }
 
 @Composable
-internal fun GlyphMark(text: String, modifier: Modifier, description: String) {
+internal fun GlyphMark(text: String, modifier: Modifier, description: String, generatedLogo: Boolean = false) {
     val context = LocalContext.current
     val lines = remember(text) { text.trimEnd('\n', '\r').lines() }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
@@ -55,13 +55,16 @@ internal fun GlyphMark(text: String, modifier: Modifier, description: String) {
         val cols = lines.maxOfOrNull { it.length }?.coerceAtLeast(1) ?: 1
         val cell = min(size.width / cols, size.height / (lines.size * 2f))
         if (cell <= 0) return@Canvas
-        paint.textSize = 2f * cell
+        // Generated OS marks use the same Cascadia Mono cell metrics as the offline glyph matcher.
+        val rowHeight = 2f * cell
+        paint.textSize = if (generatedLogo) 2.16f * cell else rowHeight
         paint.textScaleX = 1f
         paint.textScaleX = cell / paint.measureText("M").coerceAtLeast(.01f)
         val left = (size.width - cols * cell) / 2
-        val baseline = (size.height - lines.size * 2f * cell) / 2 - paint.ascent()
+        val top = (size.height - lines.size * rowHeight) / 2
+        val baseline = top + if (generatedLogo) .82f * rowHeight else -paint.ascent()
         lines.forEachIndexed { row, line ->
-            drawContext.canvas.nativeCanvas.drawText(line, left, baseline + row * cell * 2, paint)
+            drawContext.canvas.nativeCanvas.drawText(line, left, baseline + row * rowHeight, paint)
         }
     }
 }

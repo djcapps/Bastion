@@ -19,6 +19,7 @@ class PairedStateFileTest {
     private var lockedWrite = false
     private var failCleanup = false
     private var identityCreations = 0
+    private var committed: String? = null
     // Deterministic stand-in exposing read/write failure boundaries without an Android device.
     private val cipher = object : StateCipher {
         override fun seal(plain: String): String {
@@ -31,11 +32,14 @@ class PairedStateFileTest {
         }
     }
     private val file get() = File(temp.root, "pairing.v2")
-    private fun store() = PairedStateFile(file, cipher, object : LegacyIdentityPreferences {
+    private val mirror get() = File(temp.root, "pairing.v2.mirror")
+    private fun store() = PairedStateFile(file, cipher, object : PairingPreferences {
+        override val committedDigest get() = committed
         override fun read(key: String) = entries[key]
-        override fun removeIdentityEntries() {
+        override fun finishCommit(digest: String) {
             check(!failCleanup)
             entries.clear()
+            committed = digest
         }
     }) {
         identityCreations++
@@ -68,6 +72,95 @@ class PairedStateFileTest {
     @Test fun migrateMixedPlaintext() = verifyMigration(false)
     @Test fun migrateMixedCiphertext() = verifyMigration(true)
 
+    @Test fun previousVersionFileGainsRecoveryWithoutChangingIdentityOrProfiles() {
+        val other = workstation.copy(id = "fedora", certSha256 = "34".repeat(32))
+        val payload = JSONObject().put("secret", secret).put("public", pub)
+            .put("hosts", JSONArray().put(workstation.toJson()).put(other.toJson()))
+        file.writeText(cipher.seal(payload.toString()))
+        val original = file.readBytes()
+        assertEquals(PairedState(secret, pub, listOf(workstation, other)), store().load())
+        assertArrayEquals(original, file.readBytes())
+        assertArrayEquals(original, mirror.readBytes())
+        assertNotNull(committed)
+        assertEquals(0, identityCreations)
+    }
+
+    @Test fun missingOrCorruptPrimaryRestoresLatestEncryptedRosterAndKeys() {
+        val other = workstation.copy(id = "second", certSha256 = "34".repeat(32))
+        store().load()
+        store().updateHosts { listOf(workstation, other) }
+        val original = file.readBytes()
+        val expected = PairedState(secret, pub, listOf(workstation, other))
+        assertTrue(file.delete())
+        assertEquals(expected, store().load())
+        assertArrayEquals(original, file.readBytes())
+        file.writeText("truncated")
+        assertEquals(expected, store().load())
+        assertArrayEquals(original, file.readBytes())
+        assertEquals(1, identityCreations)
+    }
+
+    @Test fun recoveryHonorsForgetAndRejectsStaleCopiesOrLostState() {
+        val s = store()
+        s.load()
+        s.updateHosts { it.withPairing(workstation) }
+        val stale = mirror.readBytes()
+        s.updateHosts { saved -> saved.filterNot { it.id == workstation.id } }
+        assertTrue(file.delete())
+        assertTrue(store().load().hosts.isEmpty())
+        assertTrue(file.delete())
+        mirror.writeBytes(stale)
+        assertThrows(IllegalStateException::class.java) { store().load() }
+        assertFalse(file.exists())
+        assertArrayEquals(stale, mirror.readBytes())
+        assertTrue(mirror.delete())
+        assertThrows(IllegalStateException::class.java) { store().load() }
+        assertEquals(1, identityCreations)
+    }
+
+    @Test fun interruptedReplacementUsesOnlyTheCommittedGeneration() {
+        val s = store()
+        s.load()
+        val before = file.readBytes()
+        val oldDigest = committed
+        s.updateHosts { it.withPairing(workstation) }
+        val after = file.readBytes()
+        val newDigest = committed
+        // The primary was written, but the commit marker still points at the old roster.
+        mirror.writeBytes(before)
+        committed = oldDigest
+        assertTrue(store().load().hosts.isEmpty())
+        assertArrayEquals(before, file.readBytes())
+        // Once the marker commits, either copy can finish the interrupted write.
+        committed = newDigest
+        file.writeBytes(after)
+        assertEquals(listOf(workstation), store().load().hosts)
+        assertArrayEquals(after, mirror.readBytes())
+        file.writeBytes(before)
+        assertEquals(listOf(workstation), store().load().hosts)
+        assertArrayEquals(after, file.readBytes())
+    }
+
+    @Test fun changesMergeAgainstCommittedRosterAndRePairByFingerprint() {
+        val firstActivity = store()
+        val secondActivity = store()
+        firstActivity.load()
+        secondActivity.load()
+        val windows = workstation.copy(certSha256 = "ab".repeat(32), reportedOs = ReportedOs("windows", "Windows 11"))
+        val fedora = workstation.copy(id = "fedora", certSha256 = "34".repeat(32))
+        firstActivity.updateHosts { it.withPairing(windows) }
+        secondActivity.updateHosts { it.withPairing(fedora) }
+        val freshQr = workstation.copy(id = "new-id", certSha256 = windows.certSha256.uppercase(),
+            name = "Renamed", lanIp = "192.0.2.44")
+        firstActivity.updateHosts { it.withPairing(freshQr) }
+        val roster = store().load().hosts
+        assertEquals(listOf(fedora, freshQr.copy(id = windows.id, reportedOs = windows.reportedOs)), roster)
+        secondActivity.updateHosts { saved -> saved.filterNot { it.id == fedora.id } }
+        firstActivity.updateHosts { saved -> saved.map { it.copy(os = "windows") } }
+        assertEquals(listOf(windows.id), store().load().hosts.map { it.id })
+        assertEquals(1, identityCreations)
+    }
+
     @Test fun offlineOsIdentityStaysWithEachWorkstation() {
         val fedora = HostSnapshotData.fromJson(JSONObject()
             .put("os_id", "fedora").put("os_name", "Fedora Linux 43")).reportedOs
@@ -80,7 +173,7 @@ class PairedStateFileTest {
             workstation.copy(id = "legacy-id", certSha256 = "56".repeat(32), os = "windows")
         )
         store().load()
-        store().updateHosts(hosts)
+        store().updateHosts { hosts }
         assertEquals(hosts, store().load().hosts)
         assertNull(HostSnapshotData.fromJson(JSONObject()
             .put("os_name", "unknown").put("os_id", JSONObject.NULL)).reportedOs)
@@ -121,14 +214,14 @@ class PairedStateFileTest {
         assertEquals(1, identityCreations)
         val original = file.readBytes()
         lockedWrite = true
-        assertThrows(IllegalStateException::class.java) { store().updateHosts(listOf(workstation)) }
+        assertThrows(IllegalStateException::class.java) { store().updateHosts { listOf(workstation) } }
         assertArrayEquals(original, file.readBytes())
         lockedWrite = false
         lockedRead = true
         assertThrows(IllegalStateException::class.java) { store().load() }
         assertArrayEquals(original, file.readBytes())
         lockedRead = false
-        store().updateHosts(listOf(workstation))
+        store().updateHosts { listOf(workstation) }
         assertEquals(listOf(workstation), store().load().hosts)
         assertEquals(1, identityCreations)
     }

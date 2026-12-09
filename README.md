@@ -35,6 +35,7 @@ The **Local console** runs a restricted interpreter on Android. Type `help` for 
 ## Working from the deck
 
 - The workstation header shows its operating system and a compact ASCII logo. The host agent reads the Linux distribution from `os-release`, so Fedora and Arch get distinct marks. The phone remembers the last reported OS for each workstation.
+- Tap the logo for a detailed ASCII rendering beside the host’s OS, processor and installed memory. The catalog includes 38 Linux distributions. [Distro gallery](docs/media/distro-ascii.webp) · [Fedora on Android](docs/media/fedora-ascii.webp)
 - Read storage, CPU, memory and individual GPUs. Available sensors depend on the host and driver. Pairing inventory remains visible offline.
 - Open an installed shell or detected CLI tool. With a compatible agent, **Resume session** returns to the running process after a transport disconnect. Agent restarts and session expiry end that continuity.
 - Use **Compact** for a small mark, **Showcase** for Dark Crusader, or **Off** for the space. Settings include Braille, Hybrid Shaded ASCII, motion controls and local text art import.
@@ -42,6 +43,12 @@ The **Local console** runs a restricted interpreter on Android. Type `help` for 
 <img src="docs/media/host-os.png" alt="Android workstation headers showing the Windows, Fedora and Arch Linux ASCII logos" width="380" />
 
 These Android captures show a Windows 11 Pro host, Fedora running under WSL, and a test agent with Arch Linux release metadata.
+
+### Keep paired workstations
+
+Install new APKs over the existing Bastion app. The phone keeps its identity and encrypted pairing list through app updates, restarts and offline use. An encrypted local recovery copy protects against a damaged roster. Removing a workstation also updates the recovery copy. Android’s **Clear storage** and uninstall actions erase the phone’s pairing data.
+
+When updating the desktop agent, keep its data directory. It contains the certificate pinned by the phone and the list of authorized devices. The updated agent preserves these files and reports a storage problem if it cannot read them.
 
 ## Build
 

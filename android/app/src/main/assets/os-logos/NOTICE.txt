@@ -1,0 +1,247 @@
+Bastion workstation OS artwork
+
+Bastion shows these marks to identify the operating system reported by a paired workstation. The names and marks belong to their respective owners.
+
+Bastion contributors converted the source silhouettes into two sizes of printable ASCII using Cascadia Mono. The original artwork, the vector collection and these adaptations retain their applicable licenses. Individual brand terms listed below also apply. License texts are included under os-logos/licenses/.
+
+Corresponding source artwork and conversion tool: https://github.com/djcapps/Bastion/tree/main/studio/os-logos
+
+Vector collections: Simple Icons (CC0-1.0), Font Logos (Unlicense), and the Bazzite press kit. The identifiers below match the bundled text filenames.
+
+almalinux - AlmaLinux
+Source: https://almalinux.org
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/almalinux.svg
+Collection license: CC0-1.0
+Brand guidance: https://almalinux.org/p/the-almalinux-os-trademark-usage-policy/
+
+alpine - Alpine Linux
+Source: https://alpinelinux.org
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/alpinelinux.svg
+Collection license: CC0-1.0
+
+arch - Arch Linux
+Source: https://www.archlinux.org/art
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/archlinux.svg
+Collection license: CC0-1.0
+Brand guidance: https://wiki.archlinux.org/index.php/DeveloperWiki:TrademarkPolicy#Logo_Usage_Guidelines
+
+archcraft - Archcraft
+Source: https://archcraft.io
+Vector: https://raw.githubusercontent.com/Lukas-W/font-logos/d3bf5d299e54595db1b19681a0cc57ab10454857/vectors/archcraft.svg
+Collection license: Unlicense
+
+artix - Artix Linux
+Source: https://gitea.artixlinux.org/artix/artwork/src/commit/256432e3d06b3e9024bfd6912768e80281ea3746/icons/logo-gray.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/artixlinux.svg
+Collection license: CC0-1.0
+
+bazzite - Bazzite
+Bazzite press kit, Universal Blue contributors.
+Source: https://bazzite.gg/
+Vector: https://raw.githubusercontent.com/ublue-os/bazzite/924340efd05423211a460ddf516a6e313c011ec3/press_kit/Bazzite_BW.svg
+Collection license: Apache-2.0
+
+cachyos - CachyOS
+Source: https://commons.wikimedia.org/wiki/File:CachyOS_Logo.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/cachyos.svg
+Collection license: CC0-1.0
+
+centos - CentOS
+Source: https://wiki.centos.org/ArtWork/Brand/Logo
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/centos.svg
+Collection license: CC0-1.0
+
+debian - Debian
+Debian Open Use Logo copyright 1999 Software in the Public Interest, Inc.
+Source: https://www.debian.org/logos
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/debian.svg
+Collection license: CC0-1.0
+Artwork and ASCII adaptation: CC-BY-SA-3.0
+Brand guidance: https://www.debian.org/logos/
+
+deepin - deepin
+Source: https://commons.wikimedia.org/wiki/File:Deepin_logo.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/deepin.svg
+Collection license: CC0-1.0
+
+devuan - Devuan
+Devuan project artwork contributors.
+Source: https://git.devuan.org/devuan/documentation/src/commit/f4931e70e17f043c2824d591bba7c7f70ed583b6/art/graphics/logo/devuan-emblem.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/devuan.svg
+Collection license: CC0-1.0
+Artwork and ASCII adaptation: CC-BY-SA-4.0
+
+elementary - elementary
+Source: https://elementary.io/brand
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/elementary.svg
+Collection license: CC0-1.0
+
+endeavouros - EndeavourOS
+Source: https://github.com/endeavouros-team/endeavouros-theming/blob/135f642c980ed8d8fc212783eb478f96226f6c72/endeavouros-logo-text.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/endeavouros.svg
+Collection license: CC0-1.0
+
+fedora - Fedora
+Source: https://docs.fedoraproject.org/en-US/project/brand/
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/fedora.svg
+Collection license: CC0-1.0
+Artwork and ASCII adaptation: https://docs.fedoraproject.org/en-US/project/brand/
+Brand guidance: https://fedoraproject.org/wiki/Legal:Trademark_guidelines
+
+garuda - Garuda Linux
+Garuda Linux project artwork contributors.
+Source: https://gitlab.com/garuda-linux/themes-and-settings/artwork/garuda-icons/-/blob/aab26625fe01479ebc3a252103fca723baca9e88/usr/share/icons/garuda/distributor-logo-garuda-outline.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/garudalinux.svg
+Collection license: CC0-1.0
+Artwork and ASCII adaptation: GPL-3.0-only
+
+gentoo - Gentoo
+Gentoo Foundation and Gentoo artwork contributors.
+Source: https://wiki.gentoo.org/wiki/Project:Artwork/Artwork#Variations_of_the_.22g.22_logo
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/gentoo.svg
+Collection license: CC0-1.0
+Artwork and ASCII adaptation: CC-BY-SA-2.5
+Brand guidance: https://www.gentoo.org/inside-gentoo/foundation/name-logo-guidelines.html
+
+kali - Kali Linux
+Source: https://www.kali.org/docs/policy/trademark/
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/kalilinux.svg
+Collection license: CC0-1.0
+Brand guidance: https://www.kali.org/docs/policy/trademark/
+
+kubuntu - Kubuntu
+Source: https://kubuntu.org
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/kubuntu.svg
+Collection license: CC0-1.0
+
+linuxmint - Linux Mint
+Source: https://github.com/linuxmint/brand-logo/blob/540ac3b08e987866d77a340f557f994c988ac2ae/ring-mono-green.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/linuxmint.svg
+Collection license: CC0-1.0
+
+mageia - Mageia
+Source: https://www.mageia.org
+Vector: https://raw.githubusercontent.com/Lukas-W/font-logos/d3bf5d299e54595db1b19681a0cc57ab10454857/vectors/mageia.svg
+Collection license: Unlicense
+
+manjaro - Manjaro
+Source: https://manjaro.org
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/manjaro.svg
+Collection license: CC0-1.0
+
+mx - MX Linux
+MX Linux project artwork contributors.
+Source: https://mxlinux.org/art/
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/mxlinux.svg
+Collection license: CC0-1.0
+Artwork and ASCII adaptation: GPL-3.0-only
+
+neon - KDE neon
+Source: https://community.kde.org/Neon
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/kdeneon.svg
+Collection license: CC0-1.0
+
+nixos - NixOS
+NixOS Foundation and NixOS artwork contributors.
+Source: https://brand.nixos.org/logos/nixos-logomark-black-flat-minimal.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/nixos.svg
+Collection license: CC0-1.0
+Artwork and ASCII adaptation: CC-BY-4.0
+Brand guidance: https://brand.nixos.org/documents/nixos-branding-guide.pdf
+
+nobara - Nobara Linux
+Source: https://nobaraproject.org
+Vector: https://raw.githubusercontent.com/Lukas-W/font-logos/d3bf5d299e54595db1b19681a0cc57ab10454857/vectors/nobara.svg
+Collection license: Unlicense
+
+opensuse - openSUSE
+Source: https://github.com/openSUSE/artwork/blob/33e94aa76837c09f03d1712705949b71a246a53b/logos/buttons/button-colour.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/opensuse.svg
+Collection license: CC0-1.0
+Brand guidance: https://en.opensuse.org/Portal:Artwork
+
+parrot - Parrot Security
+Source: https://gitlab.com/parrotsec/project/documentation/-/blob/d1d426b9cb3ea0efd16a2b34056c1ebb21bb9af9/static/img/parrot-logo.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/parrotsecurity.svg
+Collection license: CC0-1.0
+
+pop - Pop!_OS
+Source: https://github.com/system76/brand/blob/7a31740b54f929b62a165baa61dfb0b5164261e8/Pop_OS%20branding/Pop_icon.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/popos.svg
+Collection license: CC0-1.0
+
+raspbian - Raspberry Pi
+Source: https://www.raspberrypi.org/trademark-rules
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/raspberrypi.svg
+Collection license: CC0-1.0
+Brand guidance: https://www.raspberrypi.org/trademark-rules
+
+rhel - Red Hat
+Source: https://www.redhat.com/en/about/brand/new-brand/details
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/redhat.svg
+Collection license: CC0-1.0
+
+rocky - Rocky Linux
+Rocky Enterprise Software Foundation and Rocky Linux artwork contributors.
+Source: https://github.com/rocky-linux/branding/blob/94e97dd30b87d909cc4f6a6838a2926f77f9ac47/logo/src/icon-black.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/rockylinux.svg
+Collection license: CC0-1.0
+Artwork and ASCII adaptation: CC-BY-SA-4.0
+
+slackware - Slackware
+Source: https://en.wikipedia.org/wiki/Slackware
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/slackware.svg
+Collection license: CC0-1.0
+
+solus - Solus
+Source: https://getsol.us/branding/
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/solus.svg
+Collection license: CC0-1.0
+
+steamos - Steam
+Source: https://partner.steamgames.com/doc/marketing/branding
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/steam.svg
+Collection license: CC0-1.0
+Brand guidance: https://partner.steamgames.com/doc/marketing/branding
+
+tails - Tails
+Source: https://tails.boum.org/contribute/how/promote/material/logo/
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/tails.svg
+Collection license: CC0-1.0
+
+ubuntu - Ubuntu
+Source: https://design.ubuntu.com/resources
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/ubuntu.svg
+Collection license: CC0-1.0
+Brand guidance: https://design.ubuntu.com/brand
+
+void - Void Linux
+Source: https://alpha.de.repo.voidlinux.org/logos/void-dark2.svg
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/voidlinux.svg
+Collection license: CC0-1.0
+
+zorin - Zorin
+Source: https://zorin.com/press
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/zorin.svg
+Collection license: CC0-1.0
+
+linux - Linux
+Tux was created by Larry Ewing (lewing@isc.tamu.edu) with The GIMP.
+Source: https://www.linuxfoundation.org/the-linux-mark/
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/linux.svg
+Collection license: CC0-1.0
+
+macos - Apple
+Source: https://www.apple.com
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/apple.svg
+Collection license: CC0-1.0
+
+windows - Windows 11
+Source: https://www.microsoft.com/windows
+Vector: https://raw.githubusercontent.com/simple-icons/simple-icons/0af835e2949a9222965522780e5e0810d3c53382/icons/windows11.svg
+Collection license: CC0-1.0
+
+unknown - Workstation
+Bastion contributors.
+Source: Original Bastion workstation icon
+Collection license: MIT

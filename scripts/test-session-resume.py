@@ -64,6 +64,9 @@ async def exercise(binary, directory):
     first, second = [Ed25519PrivateKey.generate() for _ in range(2)]
     public = lambda key: key.public_key().public_bytes_raw().hex()
     store = directory / "authorized_clients.json"
+    # Seed the test roster only after this isolated host has its own certificate.
+    subprocess.run([binary, "--data-dir", str(directory), "status"],
+                   stdout=subprocess.DEVNULL, check=True)
     token = secrets.token_hex(16)
     store.write_text(json.dumps(dict(clients=[dict(device_name="control", pubkey_hex=public(second), paired_at_unix=1)],
                                      pending_pair=dict(token=token, expires_at_unix=int(time.time()) + 300))))

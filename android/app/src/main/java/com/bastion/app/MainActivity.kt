@@ -184,19 +184,17 @@ private fun BastionAppRoot(
     val pendingHostWrites = remember { mutableStateListOf<() -> Boolean>() }
     fun changeHosts(transform: (List<SavedHost>) -> List<SavedHost>, afterSave: () -> Unit) {
         val write = {
-            val next = transform(hosts)
-            val success = try {
-                store.saveHosts(next)
-                true
+            val next = try {
+                store.updateHosts(transform)
             } catch (_: Exception) {
-                false
+                null
             }
-            if (success) {
+            if (next != null) {
                 hosts = next
                 afterSave()
                 syncLocalShellHosts()
             }
-            success
+            next != null
         }
         if (pendingHostWrites.isNotEmpty() || !write()) pendingHostWrites.add(write)
     }
@@ -225,17 +223,15 @@ private fun BastionAppRoot(
 
     fun finishPair(host: SavedHost) {
         val paired = host.copy(reportedOs = snapshots[host.id]?.reportedOs ?: host.reportedOs)
-        changeHosts({ entries -> entries.filterNot { it.id == paired.id } + paired }) {
+        changeHosts({ entries -> entries.withPairing(paired) }) {
             if (store.setupPending) closeSetupGuide()
-            selectedHostId = host.id
+            selectedHostId = paired.withExistingProfile(hosts).id
             screen = ActiveScreen.DECK
         }
     }
 
     fun hostFromUri(payload: JSONObject): SavedHost {
-        val fresh = savedHostFromPairPayload(payload)
-        val previous = hosts.find { it.certSha256.equals(fresh.certSha256, ignoreCase = true) }
-        return if (previous != null) fresh.copy(id = previous.id, reportedOs = previous.reportedOs) else fresh
+        return savedHostFromPairPayload(payload).withExistingProfile(hosts)
     }
 
     fun dismissTab(tid: Long) {
@@ -841,7 +837,8 @@ private fun savedHostFromPairPayload(p: JSONObject): SavedHost {
         return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() && s != "null" } }
     }
     return SavedHost(
-        id = UUID.randomUUID().toString(),
+        // Concurrent scans of a new workstation must refer to the same local profile.
+        id = UUID.nameUUIDFromBytes(p.getString("cert_sha256").lowercase(Locale.ROOT).toByteArray(Charsets.US_ASCII)).toString(),
         name = p.getString("host_name"),
         lanIp = p.optString("lan_ip").takeIf { it.isNotBlank() && it != "null" },
         tailscaleIp = p.optString("tailscale_ip").takeIf { it.isNotBlank() && it != "null" },

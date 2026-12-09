@@ -1,0 +1,331 @@
+[
+  {
+    "slug": "almalinux",
+    "brand": "AlmaLinux",
+    "upstream": "https://almalinux.org",
+    "guidelines": "https://almalinux.org/p/the-almalinux-os-trademark-usage-policy/",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/almalinux.svg"
+  },
+  {
+    "slug": "alpine",
+    "brand": "Alpine Linux",
+    "upstream": "https://alpinelinux.org",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/alpinelinux.svg"
+  },
+  {
+    "slug": "arch",
+    "brand": "Arch Linux",
+    "upstream": "https://www.archlinux.org/art",
+    "guidelines": "https://wiki.archlinux.org/index.php/DeveloperWiki:TrademarkPolicy#Logo_Usage_Guidelines",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/archlinux.svg"
+  },
+  {
+    "slug": "archcraft",
+    "brand": "Archcraft",
+    "upstream": "https://archcraft.io",
+    "collection_license": "Unlicense",
+    "vector": "https://raw.githubusercontent.com/Lukas-W/font-logos/d3bf5d299e54595db1b19681a0cc57ab10454857/vectors/archcraft.svg"
+  },
+  {
+    "slug": "artix",
+    "brand": "Artix Linux",
+    "upstream": "https://gitea.artixlinux.org/artix/artwork/src/commit/256432e3d06b3e9024bfd6912768e80281ea3746/icons/logo-gray.svg",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/artixlinux.svg"
+  },
+  {
+    "slug": "bazzite",
+    "brand": "Bazzite",
+    "upstream": "https://bazzite.gg/",
+    "collection_license": "Apache-2.0",
+    "vector": "https://raw.githubusercontent.com/ublue-os/bazzite/924340efd05423211a460ddf516a6e313c011ec3/press_kit/Bazzite_BW.svg"
+  },
+  {
+    "slug": "cachyos",
+    "brand": "CachyOS",
+    "upstream": "https://commons.wikimedia.org/wiki/File:CachyOS_Logo.svg",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/cachyos.svg"
+  },
+  {
+    "slug": "centos",
+    "brand": "CentOS",
+    "upstream": "https://wiki.centos.org/ArtWork/Brand/Logo",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/centos.svg"
+  },
+  {
+    "slug": "debian",
+    "brand": "Debian",
+    "upstream": "https://www.debian.org/logos",
+    "guidelines": "https://www.debian.org/logos/",
+    "brand_license": {
+      "type": "CC-BY-SA-3.0"
+    },
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/debian.svg"
+  },
+  {
+    "slug": "deepin",
+    "brand": "deepin",
+    "upstream": "https://commons.wikimedia.org/wiki/File:Deepin_logo.svg",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/deepin.svg"
+  },
+  {
+    "slug": "devuan",
+    "brand": "Devuan",
+    "upstream": "https://git.devuan.org/devuan/documentation/src/commit/f4931e70e17f043c2824d591bba7c7f70ed583b6/art/graphics/logo/devuan-emblem.svg",
+    "brand_license": {
+      "type": "CC-BY-SA-4.0"
+    },
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/devuan.svg"
+  },
+  {
+    "slug": "elementary",
+    "brand": "elementary",
+    "upstream": "https://elementary.io/brand",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/elementary.svg"
+  },
+  {
+    "slug": "endeavouros",
+    "brand": "EndeavourOS",
+    "upstream": "https://github.com/endeavouros-team/endeavouros-theming/blob/135f642c980ed8d8fc212783eb478f96226f6c72/endeavouros-logo-text.svg",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/endeavouros.svg"
+  },
+  {
+    "slug": "fedora",
+    "brand": "Fedora",
+    "upstream": "https://docs.fedoraproject.org/en-US/project/brand/",
+    "guidelines": "https://fedoraproject.org/wiki/Legal:Trademark_guidelines",
+    "brand_license": {
+      "type": "custom",
+      "url": "https://docs.fedoraproject.org/en-US/project/brand/"
+    },
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/fedora.svg"
+  },
+  {
+    "slug": "garuda",
+    "brand": "Garuda Linux",
+    "upstream": "https://gitlab.com/garuda-linux/themes-and-settings/artwork/garuda-icons/-/blob/aab26625fe01479ebc3a252103fca723baca9e88/usr/share/icons/garuda/distributor-logo-garuda-outline.svg",
+    "brand_license": {
+      "type": "GPL-3.0-only"
+    },
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/garudalinux.svg"
+  },
+  {
+    "slug": "gentoo",
+    "brand": "Gentoo",
+    "upstream": "https://wiki.gentoo.org/wiki/Project:Artwork/Artwork#Variations_of_the_.22g.22_logo",
+    "guidelines": "https://www.gentoo.org/inside-gentoo/foundation/name-logo-guidelines.html",
+    "brand_license": {
+      "type": "CC-BY-SA-2.5"
+    },
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/gentoo.svg"
+  },
+  {
+    "slug": "kali",
+    "brand": "Kali Linux",
+    "upstream": "https://www.kali.org/docs/policy/trademark/",
+    "guidelines": "https://www.kali.org/docs/policy/trademark/",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/kalilinux.svg"
+  },
+  {
+    "slug": "kubuntu",
+    "brand": "Kubuntu",
+    "upstream": "https://kubuntu.org",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/kubuntu.svg"
+  },
+  {
+    "slug": "linuxmint",
+    "brand": "Linux Mint",
+    "upstream": "https://github.com/linuxmint/brand-logo/blob/540ac3b08e987866d77a340f557f994c988ac2ae/ring-mono-green.svg",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/linuxmint.svg"
+  },
+  {
+    "slug": "mageia",
+    "brand": "Mageia",
+    "upstream": "https://www.mageia.org",
+    "collection_license": "Unlicense",
+    "vector": "https://raw.githubusercontent.com/Lukas-W/font-logos/d3bf5d299e54595db1b19681a0cc57ab10454857/vectors/mageia.svg"
+  },
+  {
+    "slug": "manjaro",
+    "brand": "Manjaro",
+    "upstream": "https://manjaro.org",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/manjaro.svg"
+  },
+  {
+    "slug": "mx",
+    "brand": "MX Linux",
+    "upstream": "https://mxlinux.org/art/",
+    "brand_license": {
+      "type": "GPL-3.0-only"
+    },
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/mxlinux.svg"
+  },
+  {
+    "slug": "neon",
+    "brand": "KDE neon",
+    "upstream": "https://community.kde.org/Neon",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/kdeneon.svg"
+  },
+  {
+    "slug": "nixos",
+    "brand": "NixOS",
+    "upstream": "https://brand.nixos.org/logos/nixos-logomark-black-flat-minimal.svg",
+    "guidelines": "https://brand.nixos.org/documents/nixos-branding-guide.pdf",
+    "brand_license": {
+      "type": "CC-BY-4.0"
+    },
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/nixos.svg"
+  },
+  {
+    "slug": "nobara",
+    "brand": "Nobara Linux",
+    "upstream": "https://nobaraproject.org",
+    "collection_license": "Unlicense",
+    "vector": "https://raw.githubusercontent.com/Lukas-W/font-logos/d3bf5d299e54595db1b19681a0cc57ab10454857/vectors/nobara.svg"
+  },
+  {
+    "slug": "opensuse",
+    "brand": "openSUSE",
+    "upstream": "https://github.com/openSUSE/artwork/blob/33e94aa76837c09f03d1712705949b71a246a53b/logos/buttons/button-colour.svg",
+    "guidelines": "https://en.opensuse.org/Portal:Artwork",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/opensuse.svg"
+  },
+  {
+    "slug": "parrot",
+    "brand": "Parrot Security",
+    "upstream": "https://gitlab.com/parrotsec/project/documentation/-/blob/d1d426b9cb3ea0efd16a2b34056c1ebb21bb9af9/static/img/parrot-logo.svg",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/parrotsecurity.svg"
+  },
+  {
+    "slug": "pop",
+    "brand": "Pop!_OS",
+    "upstream": "https://github.com/system76/brand/blob/7a31740b54f929b62a165baa61dfb0b5164261e8/Pop_OS%20branding/Pop_icon.svg",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/popos.svg"
+  },
+  {
+    "slug": "raspbian",
+    "brand": "Raspberry Pi",
+    "upstream": "https://www.raspberrypi.org/trademark-rules",
+    "guidelines": "https://www.raspberrypi.org/trademark-rules",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/raspberrypi.svg"
+  },
+  {
+    "slug": "rhel",
+    "brand": "Red Hat",
+    "upstream": "https://www.redhat.com/en/about/brand/new-brand/details",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/redhat.svg"
+  },
+  {
+    "slug": "rocky",
+    "brand": "Rocky Linux",
+    "upstream": "https://github.com/rocky-linux/branding/blob/94e97dd30b87d909cc4f6a6838a2926f77f9ac47/logo/src/icon-black.svg",
+    "brand_license": {
+      "type": "CC-BY-SA-4.0"
+    },
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/rockylinux.svg"
+  },
+  {
+    "slug": "slackware",
+    "brand": "Slackware",
+    "upstream": "https://en.wikipedia.org/wiki/Slackware",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/slackware.svg"
+  },
+  {
+    "slug": "solus",
+    "brand": "Solus",
+    "upstream": "https://getsol.us/branding/",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/solus.svg"
+  },
+  {
+    "slug": "steamos",
+    "brand": "Steam",
+    "upstream": "https://partner.steamgames.com/doc/marketing/branding",
+    "guidelines": "https://partner.steamgames.com/doc/marketing/branding",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/steam.svg"
+  },
+  {
+    "slug": "tails",
+    "brand": "Tails",
+    "upstream": "https://tails.boum.org/contribute/how/promote/material/logo/",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/tails.svg"
+  },
+  {
+    "slug": "ubuntu",
+    "brand": "Ubuntu",
+    "upstream": "https://design.ubuntu.com/resources",
+    "guidelines": "https://design.ubuntu.com/brand",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/ubuntu.svg"
+  },
+  {
+    "slug": "void",
+    "brand": "Void Linux",
+    "upstream": "https://alpha.de.repo.voidlinux.org/logos/void-dark2.svg",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/voidlinux.svg"
+  },
+  {
+    "slug": "zorin",
+    "brand": "Zorin",
+    "upstream": "https://zorin.com/press",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/zorin.svg"
+  },
+  {
+    "slug": "linux",
+    "brand": "Linux",
+    "upstream": "https://www.linuxfoundation.org/the-linux-mark/",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/linux.svg"
+  },
+  {
+    "slug": "macos",
+    "brand": "Apple",
+    "upstream": "https://www.apple.com",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons/apple.svg"
+  },
+  {
+    "slug": "windows",
+    "brand": "Windows 11",
+    "upstream": "https://www.microsoft.com/windows",
+    "collection_license": "CC0-1.0",
+    "vector": "https://raw.githubusercontent.com/simple-icons/simple-icons/0af835e2949a9222965522780e5e0810d3c53382/icons/windows11.svg"
+  },
+  {
+    "slug": "unknown",
+    "brand": "Workstation",
+    "collection_license": "MIT",
+    "upstream": "Original Bastion workstation icon"
+  }
+]

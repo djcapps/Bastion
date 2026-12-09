@@ -7,6 +7,7 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 
 internal data class PairedState(val secret: String, val publicKey: String, val hosts: List<SavedHost>) {
     init {
@@ -15,52 +16,87 @@ internal data class PairedState(val secret: String, val publicKey: String, val h
     }
 }
 
+internal fun SavedHost.withExistingProfile(hosts: List<SavedHost>): SavedHost {
+    val previous = hosts.find { it.certSha256.equals(certSha256, ignoreCase = true) } ?: return this
+    return copy(id = previous.id, reportedOs = reportedOs ?: previous.reportedOs)
+}
+
+internal fun List<SavedHost>.withPairing(host: SavedHost): List<SavedHost> {
+    val paired = host.withExistingProfile(this)
+    return filterNot { it.certSha256.equals(paired.certSha256, ignoreCase = true) } + paired
+}
+
 internal interface StateCipher {
     fun seal(plain: String): String
     fun open(sealed: String): String
 }
 
-internal interface LegacyIdentityPreferences {
+internal interface PairingPreferences {
     fun read(key: String): String?
-    fun removeIdentityEntries()
+    val committedDigest: String?
+    fun finishCommit(digest: String)
 }
 
 /** The encrypted file becomes authoritative before any legacy preference is removed. */
 internal class PairedStateFile(
     private val file: File,
     private val cipher: StateCipher,
-    private val legacy: LegacyIdentityPreferences,
+    private val prefs: PairingPreferences,
     private val createIdentity: () -> Pair<String, String>
 ) {
-    private fun readCurrent(): PairedState? {
-        val bytes = try {
-            Files.readAllBytes(file.toPath())
-        } catch (_: NoSuchFileException) {
-            return null
-        }
+    private val recoveryFile = File(file.parentFile, "${file.name}.mirror")
+
+    private fun readBytes(path: File): ByteArray? = try {
+        Files.readAllBytes(path.toPath())
+    } catch (_: NoSuchFileException) {
+        null
+    }
+
+    private fun decode(bytes: ByteArray): PairedState {
         val obj = JSONObject(cipher.open(bytes.toString(Charsets.UTF_8)))
         return PairedState(
             obj.getString("secret"), obj.getString("public"), readHosts(obj.getJSONArray("hosts"))
         )
     }
 
-    fun load(): PairedState = synchronized(lock) {
-        val state = readCurrent() ?: migrate().also(::write)
-        // A process death between replacement and removal is safe to retry.
-        legacy.removeIdentityEntries()
-        state
+    private fun readCurrent(): PairedState? {
+        val primary = readBytes(file)
+        val recovery = readBytes(recoveryFile)
+        val committed = prefs.committedDigest
+        if (primary == null && recovery == null) {
+            check(committed == null) { "Previously saved pairing state is missing" }
+            return null
+        }
+        // The digest selects the committed generation even if the other file is readable but stale.
+        val sealed = when {
+            committed == null -> primary ?: checkNotNull(recovery) // Upgrade from a single-file installation.
+            primary != null && digest(primary) == committed -> primary
+            recovery != null && digest(recovery) == committed -> recovery
+            else -> error("No verified copy of the committed pairing state")
+        }
+        val state = decode(sealed) // Authenticate with the device Keystore before repairing either file.
+        if (!sealed.contentEquals(primary)) replace(file, sealed)
+        if (!sealed.contentEquals(recovery)) replace(recoveryFile, sealed)
+        prefs.finishCommit(committed ?: digest(sealed))
+        return state
     }
 
-    fun updateHosts(hosts: List<SavedHost>) = synchronized(lock) {
+    fun load(): PairedState = synchronized(lock) {
+        readCurrent() ?: migrate().also(::write)
+    }
+
+    fun updateHosts(change: (List<SavedHost>) -> List<SavedHost>): List<SavedHost> = synchronized(lock) {
         val previous = checkNotNull(readCurrent()) { "Device identity is missing" }
-        write(previous.copy(hosts = hosts))
+        val hosts = change(previous.hosts)
+        if (hosts != previous.hosts) write(previous.copy(hosts = hosts))
+        hosts
     }
 
     private fun migrate(): PairedState {
         fun decode(raw: String) = if (raw.startsWith("enc:")) cipher.open(raw) else raw
-        val secret = legacy.read("ed25519_secret")
-        val pub = legacy.read("ed25519_pubkey")
-        val hosts = legacy.read("hosts_json")?.let { readHosts(JSONArray(decode(it))) }.orEmpty()
+        val secret = prefs.read("ed25519_secret")
+        val pub = prefs.read("ed25519_pubkey")
+        val hosts = prefs.read("hosts_json")?.let { readHosts(JSONArray(decode(it))) }.orEmpty()
         if (secret == null && pub == null && hosts.isEmpty()) {
             val (newSecret, newPublic) = createIdentity()
             return PairedState(newSecret, newPublic, emptyList())
@@ -86,18 +122,29 @@ internal class PairedStateFile(
             put("public", state.publicKey)
             put("hosts", JSONArray().apply { state.hosts.forEach { put(it.toJson()) } })
         }
-        val sealed = cipher.seal(payload.toString())
+        val sealed = cipher.seal(payload.toString()).toByteArray(Charsets.UTF_8)
+        // Until the digest commits, readers can still recover the previous generation from the mirror.
+        replace(file, sealed)
+        prefs.finishCommit(digest(sealed))
+        replace(recoveryFile, sealed)
+    }
+
+    private fun replace(destination: File, sealed: ByteArray) {
         val temp = File.createTempFile("pairing-", ".tmp", file.parentFile)
         try {
             FileOutputStream(temp).use {
-                it.write(sealed.toByteArray(Charsets.UTF_8))
+                it.write(sealed)
                 it.fd.sync()
             }
-            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            Files.move(temp.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally {
             temp.delete()
         }
     }
 
-    private companion object { val lock = Any() }
+    private companion object {
+        val lock = Any()
+        fun digest(bytes: ByteArray): String =
+            java.util.Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes))
+    }
 }

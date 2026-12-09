@@ -60,14 +60,16 @@ class BastionStore(context: Context) {
     private val prefs = context.getSharedPreferences("bastion_prefs", Context.MODE_PRIVATE)
     private val paired = PairedStateFile(
         File(context.noBackupFilesDir, "pairing.v2"), KeystoreSealer,
-        object : LegacyIdentityPreferences {
+        object : PairingPreferences {
+            private val digestKey = "pairing_record_digest"
+            override val committedDigest: String? get() = prefs.getString(digestKey, null)
             override fun read(key: String) = prefs.getString(key, null)
-            override fun removeIdentityEntries() {
+            override fun finishCommit(digest: String) {
                 val keys = listOf("ed25519_secret", "ed25519_pubkey", "hosts_json")
-                if (keys.any(prefs::contains)) {
-                    val edit = prefs.edit()
+                if (committedDigest != digest || keys.any(prefs::contains)) {
+                    val edit = prefs.edit().putString(digestKey, digest)
                     keys.forEach { edit.remove(it) }
-                    check(edit.commit()) { "Could not remove migrated preferences" }
+                    check(edit.commit()) { "Could not commit pairing state" }
                 }
             }
         }
@@ -82,7 +84,7 @@ class BastionStore(context: Context) {
     fun finishSetupGuide() = prefs.edit { remove(setupPendingKey) }
 
     internal fun loadPairedState() = paired.load()
-    fun saveHosts(hosts: List<SavedHost>) = paired.updateHosts(hosts)
+    fun updateHosts(change: (List<SavedHost>) -> List<SavedHost>) = paired.updateHosts(change)
 
     fun loadMacros(): List<ScriptMacro> {
         val raw = prefs.getString("macros_json", null)

@@ -1,142 +1,94 @@
 package com.bastion.app.data
 
-/** Small monospace marks for the operating system reported by the paired workstation. */
-internal enum class HostOsLogo(val label: String, art: String, private vararg val ids: String) {
-    WINDOWS("Windows", """
-        ###### ######
-        ###### ######
-        ###### ######
+/** Logo selected from the identity reported by the workstation's agent. */
+internal enum class HostOsLogo(val label: String, val slug: String, vararg val alternateIds: String) {
+    ALMA("AlmaLinux", "almalinux"),
+    ALPINE("Alpine Linux", "alpine"),
+    ARCH("Arch Linux", "arch"),
+    ARCHCRAFT("Archcraft", "archcraft"),
+    ARTIX("Artix Linux", "artix"),
+    BAZZITE("Bazzite", "bazzite"),
+    CACHY("CachyOS", "cachyos"),
+    CENTOS("CentOS", "centos"),
+    DEBIAN("Debian", "debian"),
+    DEEPIN("deepin", "deepin"),
+    DEVUAN("Devuan", "devuan"),
+    ELEMENTARY("elementary OS", "elementary"),
+    ENDEAVOUR("EndeavourOS", "endeavouros"),
+    FEDORA("Fedora", "fedora"),
+    GARUDA("Garuda Linux", "garuda"),
+    GENTOO("Gentoo", "gentoo"),
+    KALI("Kali Linux", "kali"),
+    KUBUNTU("Kubuntu", "kubuntu"),
+    MINT("Linux Mint", "linuxmint"),
+    MAGEIA("Mageia", "mageia"),
+    MANJARO("Manjaro", "manjaro"),
+    MX("MX Linux", "mx"),
+    NEON("KDE neon", "neon"),
+    NIXOS("NixOS", "nixos"),
+    NOBARA("Nobara", "nobara"),
+    OPENSUSE("openSUSE", "opensuse", "opensuse-leap", "opensuse-tumbleweed", "opensuse-slowroll", "opensuse-microos"),
+    PARROT("Parrot OS", "parrot"),
+    POP("Pop!_OS", "pop"),
+    RASPBIAN("Raspberry Pi OS", "raspbian"),
+    RHEL("Red Hat Enterprise Linux", "rhel"),
+    ROCKY("Rocky Linux", "rocky"),
+    SLACKWARE("Slackware", "slackware"),
+    SOLUS("Solus", "solus"),
+    STEAMOS("SteamOS", "steamos"),
+    TAILS("Tails", "tails"),
+    UBUNTU("Ubuntu", "ubuntu"),
+    VOID("Void Linux", "void"),
+    ZORIN("Zorin OS", "zorin"),
+    LINUX("Linux", "linux"),
+    MACOS("macOS", "macos", "darwin"),
+    WINDOWS("Windows", "windows"),
+    UNKNOWN("OS unavailable", "unknown");
 
-        ###### ######
-        ###### ######
-        ###### ######
-    """, "windows"),
-    FEDORA("Fedora", """
-            .-----.
-          .'   ### '.
-         /    ## ##  \
-        |  ######     |
-        | ##  ##     /
-        |  ####  _.-'
-        '-------'
-    """, "fedora"),
-    ARCH("Arch Linux", """
-              /\
-             /##\
-            /'###\
-           /##''##\
-          /##/  \##\
-         /#.'    '.#\
-        /.'        '.\
-    """, "arch"),
-    MACOS("macOS", """
-                .#'
-              .#'
-          .-##-.-##.
-         /########'
-        |########(
-         \########'.
-          '##'  '##'
-    """, "macos", "darwin"),
-    DEBIAN("Debian", """
-            .-----.
-          .'  .--. '.
-         /  .' .-.  |
-        |   |  '-' .'
-         \   '----'
-          '-.
-            '---.
-    """, "debian"),
-    UBUNTU("Ubuntu", """
-          o  .----.
-           .'      '.
-          /       .-'
-         |        | O
-          \       '-.
-           '.      .'
-          o  '----'
-    """, "ubuntu"),
-    MINT("Linux Mint", """
-        ______
-        \_  | |__ __
-          | | |  V  |
-          | | | | | |
-          | |_|_|_| |
-          \________/
-    """, "linuxmint"),
-    ALPINE("Alpine Linux", """
-            /\   /\
-           /##\ /##\
-          /#/\#V#/\#\
-         /#/  \#/  \#\
-        /_/    V    \_\
-    """, "alpine"),
-    MANJARO("Manjaro", """
-        #######  ###
-        #######  ###
-        ##       ###
-        ##  ###  ###
-        ##  ###  ###
-        ##  ###  ###
-    """, "manjaro"),
-    OPENSUSE("openSUSE", """
-                ___
-          _____/ o \__
-         /  __    ___/
-        (  / _\  (
-         \ '._/  /
-          '--' \_\_
-    """, "opensuse", "opensuse-leap", "opensuse-tumbleweed", "opensuse-slowroll"),
-    LINUX("Linux", """
-             .--.
-            (o  o)
-            / >< \
-           /|    |\
-          / |    | \
-          '-\____/-'
-          (__/  \__)
-    """, "linux"),
-    UNKNOWN("OS unavailable", """
-        .-----------.
-        |           |
-        |  >_       |
-        '-----------'
-            _|_|_
-    """);
-
-    val ascii = art.trimIndent()
+    fun assetPath(detail: Boolean) =
+        "os-logos/" + slug + (if (detail) "-detail.txt" else "-compact.txt")
 
     companion object {
-        private val byId = entries.flatMap { logo -> logo.ids.map { it to logo } }.toMap()
-        private val legacyNames = listOf(
-            "microsoft windows" to WINDOWS, "windows" to WINDOWS,
-            "mac os x" to MACOS, "macos" to MACOS, "darwin" to MACOS,
-            "arch linux" to ARCH, "fedora" to FEDORA, "debian" to DEBIAN, "ubuntu" to UBUNTU,
-            "linux mint" to MINT, "alpine linux" to ALPINE, "manjaro" to MANJARO,
-            "opensuse" to OPENSUSE
-        )
+        private val known = HostOsLogo.entries.filterNot { it == UNKNOWN }
+        private val byId = buildMap {
+            for (logo in known) {
+                put(logo.slug, logo)
+                logo.alternateIds.forEach { put(it, logo) }
+            }
+        }
+
+        // Earlier agents returned a display name, sometimes without a stable distribution ID.
+        private val byName = buildMap {
+            putAll(byId)
+            for (logo in known) put(logo.label.lowercase(), logo)
+            put("microsoft windows", WINDOWS)
+            put("mac os x", MACOS)
+            put("os x", MACOS)
+            put("red hat enterprise linux server", RHEL)
+            put("pop os", POP)
+            put("pop! os", POP)
+            put("lmde", MINT)
+        }
+        private val namePrefixes = byName.keys.sortedByDescending { it.length }
         private val linuxWord = Regex("""\blinux\b""")
+        private val genericIds = setOf("", "linux", "unknown", "null")
 
         fun forHost(osId: String?, osName: String?, osFamily: String? = null): HostOsLogo {
             val id = osId.orEmpty().trim().lowercase()
             val name = osName.orEmpty().trim().lowercase()
             val family = byId[osFamily.orEmpty().trim().lowercase()]
-
-            // A stable distro ID takes precedence over branding in the display name.
-            if (id.isNotEmpty() && id != "null" && id != "unknown" && id != "linux") {
+            if (id !in genericIds) {
                 return byId[id] ?: family ?: if (linuxWord.containsMatchIn(name)) LINUX else UNKNOWN
             }
             if (name.startsWith("windows subsystem for linux")) return LINUX
-            val legacy = byId[name] ?: legacyNames.firstOrNull { (prefix, _) ->
-                name.startsWith("$prefix ") || name == prefix
-            }?.second
+            val named = byName[name] ?: namePrefixes.firstOrNull { name.startsWith("$it ") }?.let(byName::get)
             if (id == "linux" || family == LINUX) {
-                return when (legacy) {
+                return when (named) {
                     null, WINDOWS, MACOS -> LINUX
-                    else -> legacy
+                    else -> named
                 }
             }
-            return legacy ?: family ?: if (linuxWord.containsMatchIn(name)) LINUX else UNKNOWN
+            return named ?: family ?: if (linuxWord.containsMatchIn(name)) LINUX else UNKNOWN
         }
     }
 }
