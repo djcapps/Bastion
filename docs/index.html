@@ -231,7 +231,7 @@
     <ol>
       <li>
         <h3>Connect both devices</h3>
-        <p>Connect your phone and computer to the same LAN. To reach a computer away from home, you can install Tailscale on both devices and join the same Tailscale network before pairing.</p>
+        <p>At home, connect your phone and computer to the same LAN. If you want to connect while you're away, install Tailscale on both devices and join the same Tailscale network before pairing.</p>
         <a href="https://tailscale.com/download">Get Tailscale</a>
       </li>
       <li>
@@ -241,7 +241,7 @@
       </li>
       <li>
         <h3>Scan the computer’s QR code</h3>
-        <p>In Bastion, tap <strong>Pair workstation</strong>, then <strong>Scan QR code</strong>. Scan the code from the computer's dashboard or paste its pairing link. Select the saved workstation to see readings or open a shell.</p>
+        <p>In Bastion, tap <strong>Pair workstation</strong>, then <strong>Scan QR code</strong> and point your phone at the code on your computer. You can also paste the pairing link. Tap the saved workstation to check its readings or open a shell.</p>
         <a id="setupGuideLink" href="https://github.com/djcapps/Bastion#troubleshooting">Troubleshoot a connection</a>
       </li>
     </ol>
@@ -255,11 +255,11 @@
     </div>
     <div class="spec-item">
       <strong>Headless servers</strong>
-      <span>Run <code>bastion-agent serve --pair --no-browser</code> to print a QR code in the terminal. The phone connects to the agent on TCP port 9842 by default. <a href="./examples.html#proxmox">See a Proxmox cluster from one paired server.</a></span>
+      <span>Run <code>bastion-agent serve --pair --no-browser</code> and scan the QR code in your SSH window. Your phone connects to the agent on TCP port 9842 by default. <a href="./examples.html#proxmox">My Proxmox setup on the 1.1 source build</a></span>
     </div>
     <div class="spec-item">
       <strong>Interactive shells</strong>
-      <span>Commands run as the user who started the agent. If the network drops, reconnect to resume a session while the agent keeps it open.</span>
+      <span>Your shell runs as the user who started the agent. If your connection drops, reconnect and tap Resume session while the process is still running.</span>
     </div>
     <div class="spec-item">
       <strong>Device access</strong>

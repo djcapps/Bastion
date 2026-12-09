@@ -1,22 +1,36 @@
 # View a Proxmox cluster from Android
 
-Bastion 1.1 can show a cluster's VMs and LXC containers through one paired Linux server. That server can be a separate box such as a NAS. It needs network access to one Proxmox VE node on HTTPS port 8006. The phone only needs to reach the Bastion agent.
+I run the Bastion agent on my headless P920. It's outside my three-node Proxmox cluster, but I can see all the VMs and LXC containers from my Fold through that one pairing.
+
+For your own cluster, use the 1.1 source build on the phone and the server. A NAS or any other Linux box that can reach one Proxmox VE node on HTTPS port 8006 will do. Your phone connects to the agent on TCP port 9842 by default.
 
 ## Pair a headless server
 
-1. From another computer, open an SSH session to the server. Use the Linux account that will run the agent. A shell opened from Bastion runs with that account's permissions.
-2. In the directory containing the extracted binary, run `./bastion-agent serve --pair --no-browser`. Leave it running and scan the QR code displayed in the SSH terminal. On Android, use **Pair workstation** then **Scan QR code**. You can also paste the printed pairing URI into the app.
-3. If the agent is already running as a service, run `bastion-agent pair` under the same account and with the same data directory. This prints a new one-time code. It does not require a second service. The phone connects to TCP port 9842 by default.
+If you've already paired this server, skip to [Connect the agent to Proxmox](#connect-the-agent-to-proxmox).
 
-If you normally SSH into the server using a different account from the running service, you can open the service's pairing page on your own computer. Run `ssh -N -L 19845:127.0.0.1:9845 user@server`, leave the SSH session open, and visit `http://127.0.0.1:19845` on that computer. Scan the displayed code with the phone.
+For a first run, SSH into the server as the Linux user who will run the agent. Shells you open from your phone have that user's permissions. Start the agent from the directory where you extracted it.
 
-For unattended use with the standard Linux installer, `./bastion-agent install` registers a systemd user service. Check it with `systemctl --user is-active bastion-agent`. To start a user service at boot on a headless machine, an administrator can enable lingering for that service account. Keep the agent's data directory when updating.
+```sh
+./bastion-agent serve --pair --no-browser
+```
+
+Leave the agent running. On the phone, tap **Pair workstation** and **Scan QR code**. Scan the code in your computer's SSH window, or paste the pairing URI into the app. The code works once and expires after an hour.
+
+If the agent already runs as a service, use `bastion-agent pair` under its account with its usual data directory to get a fresh code. If you SSH in as a different user, open a tunnel from your computer to the running agent's pairing page.
+
+```sh
+ssh -N -L 19845:127.0.0.1:9845 user@server
+```
+
+Leave that window open, visit `http://127.0.0.1:19845` in your computer's browser, and scan the QR code with the new phone. Once it's paired, you can close the tunnel. The phone connects directly to the agent.
+
+For a permanent install, run `./bastion-agent install` as the service user and check `systemctl --user is-active bastion-agent`. Enable systemd lingering for that user if you want the service to start at boot and keep running after logout. Keep the agent's data directory when you update it.
 
 ## Connect the agent to Proxmox
 
-1. In Proxmox, create a dedicated API user and a privilege-separated API token. Grant **Sys.Audit** and **VM.Audit** at `/` with propagation to both the user and the token to list all nodes and guests. Narrow the ACL paths if the phone should see a subset. [Proxmox access control](https://github.com/proxmox/pve-docs/blob/master/pveum.adoc)
-2. On the Bastion server, save the token's secret in a file readable only by the service account and its administrator. For a Proxmox-managed certificate, copy the cluster's public CA certificate (`/etc/pve/pve-root-ca.pem`) from a trusted node. Choose a node hostname or IP covered by its TLS certificate.
-3. Create `proxmox.json` in the agent's data directory. The default is `~/.bastion` for the service account. Set `BASTION_DATA_DIR` if the service uses another location. Relative paths in the file resolve against that directory.
+1. In Proxmox, create a dedicated API user and a token with privilege separation enabled. To see all nodes and guests, grant **Sys.Audit** and **VM.Audit** to both the user and the token on `/` with propagation enabled. Use narrower ACL paths if you only want to show some guests. [Proxmox access control](https://github.com/proxmox/pve-docs/blob/master/pveum.adoc)
+2. Save the token secret on the Bastion server where only the service account and its administrator can read it. If Proxmox issued the node's TLS certificate, copy the public CA certificate (`/etc/pve/pve-root-ca.pem`) from a trusted node. Use a node hostname or IP covered by its certificate.
+3. Put `proxmox.json` in the agent's data directory. That's `~/.bastion` for the service user unless you've set `BASTION_DATA_DIR`. File paths in the config can be relative to this directory.
 
 ```json
 {
@@ -28,10 +42,10 @@ For unattended use with the standard Linux installer, `./bastion-agent install` 
 }
 ```
 
-Use an HTTPS origin for `url`. Omit `ca_file` if the server certificate is already trusted by the agent. The agent reads the current inventory using `GET /api2/json/cluster/resources` and refreshes it about every 20 seconds while a phone is connected. TLS and API credentials stay on the agent.
+Give `url` the node's HTTPS address and port. The agent adds `/api2/json/cluster/resources` itself. You can omit `ca_file` if the agent already trusts the certificate. The agent keeps the token on the server and fetches the inventory about every 20 seconds while a phone is connected.
 
 ## Open the guest list
 
-Select the paired server in Bastion and tap the cluster name. Guests are grouped by node and identified by VMID, name, type, and status. A migrating guest appears under its new node on the next successful refresh. An unavailable cluster and an empty cluster have distinct states.
+Open the paired server on your phone and tap **View guests**. Under each node you'll see the guest names, IDs, and whether each VM or container is running. After a guest migrates, look under the new node on the next refresh.
 
-If the cluster card is missing, check the agent version, the app version, and the service account's data directory. If the card reports an error, check the node's HTTPS address, CA file, and token permissions. If only some guests appear, check the ACL paths and propagation on both the API user and its token.
+If the card is missing, check that both the app and agent are on 1.1 and that the service user can read `proxmox.json` in its data directory. **Inventory unavailable** means the agent couldn't get a usable node list. Check the HTTPS address, CA file, and token permissions. If you can see the nodes but guests are missing, check the ACL paths and propagation on both the user and the token.

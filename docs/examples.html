@@ -64,28 +64,28 @@
   </nav>
   <main>
     <header class="examples-heading">
-      <h1>Homelab examples</h1>
+      <h1>From my homelab</h1>
       <nav class="examples-nav" aria-label="On this page">
         <a href="#proxmox">Proxmox</a><a href="#qwen">Qwen</a><a href="#workstations">Workstations</a><a href="#powershell">PowerShell</a>
       </nav>
     </header>
     <section id="proxmox" aria-labelledby="proxmox-heading">
-      <h2 id="proxmox-heading">See which node runs each Proxmox guest</h2>
-      <p class="intro">One paired server reads the cluster inventory using a read-only API token. Tap the cluster card to see VMs and LXC containers grouped by node, with each guest's ID and status.</p>
+      <h2 id="proxmox-heading">Cloyster, my Proxmox cluster</h2>
+      <p class="intro">I run the 1.1 source build on my Fold and my headless P920. The P920 has a read-only Proxmox token. I tap <strong>View guests</strong> on the Fold to find a VM or LXC container, see which node it's on, and check whether it's running.</p>
       <div class="report">
         <div>
           <figure class="cluster-summary">
             <a class="still" href="media/proxmox-live.webp" aria-label="Open the live Cloyster summary from the Fold">
               <img src="media/proxmox-live.webp" width="1142" height="194" alt="The Cloyster cluster card on a Galaxy Z Fold reports 3 nodes, 8 VMs, and 6 containers">
             </a>
-            <figcaption>Cloyster on a Galaxy Z Fold, connected through its headless server.</figcaption>
+            <figcaption>Cloyster on my Galaxy Z Fold, with eight VMs and six containers across three nodes.</figcaption>
           </figure>
           <h3>Pair a headless server</h3>
-          <p class="intro">Open an SSH session to the server from a computer. Start the Bastion agent there and scan the QR code in the SSH window with your phone. An already-paired server can use the same pairing for the cluster.</p>
+          <p class="intro">SSH into your server from another computer. Run <code>./bastion-agent serve --pair --no-browser</code> and scan the QR code in your terminal. If your phone is already paired with that server, go straight to the Proxmox setup.</p>
           <a href="https://github.com/djcapps/Bastion/blob/main/docs/proxmox.md">Set up the Proxmox connection</a>
         </div>
         <figure>
-          <figcaption>Expanded Android view with example data. VM 220 is a stopped template.</figcaption>
+          <figcaption>This guest list uses sample data. VM 220 is a stopped Debian template.</figcaption>
           <a class="still" href="media/proxmox-inventory.webp" aria-label="Open the full-size Proxmox inventory example">
             <img src="media/proxmox-inventory.webp" width="1152" height="1240" alt="Bastion groups three VMs and two LXC containers by node, with guest IDs and running or stopped status">
           </a>
@@ -93,8 +93,8 @@
       </div>
     </section>
     <section id="qwen" aria-labelledby="qwen-heading">
-      <h2 id="qwen-heading">Run Qwen from your phone</h2>
-      <p class="intro">A Windows workstation loads Qwen across an RTX 5090 and an RTX 4090. From PowerShell on the phone, its owner asks how the system is doing.</p>
+      <h2 id="qwen-heading">Qwen on my Windows desktop</h2>
+      <p class="intro">I opened PowerShell from my Fold and loaded Qwen across the desktop's RTX 5090 and RTX 4090. In OpenCode, I asked how the machine was doing.</p>
       <div class="recording">
         <figure>
           <video controls playsinline preload="metadata" width="1152" height="568" poster="media/qwen-session-poster.webp" aria-label="Qwen running on a paired workstation" aria-describedby="recording-description">
@@ -102,7 +102,7 @@
             <a href="media/qwen-session.mp4">Open the Qwen recording</a>
           </video>
           <figcaption>
-            <p id="recording-description">15 seconds, silent. Startup and typing are shortened. Qwen reports 97% load on the RTX 5090, 96% on the RTX 4090, and 58.6 of 61.6 GiB of RAM in use.</p>
+            <p id="recording-description">Qwen reported 97% load on the 5090, 96% on the 4090, and 58.6 of 61.6 GiB of RAM in use. The silent clip runs 15 seconds with startup and typing sped up.</p>
             <a href="media/qwen-session.mp4" download>Download recording (MP4)</a>
           </figcaption>
         </figure>
@@ -110,32 +110,32 @@
           <a class="still" href="media/qwen-loading.webp" aria-label="Open the full-size Qwen loading screenshot">
             <img src="media/qwen-loading.webp" width="1248" height="434" alt="Qwen loading across two GPUs in the Bastion terminal, with progress reaching 65%">
           </a>
-          <figcaption>The phone's Gallery screenshot shows Qwen 65% loaded.</figcaption>
+          <figcaption>I took this on the Fold while Qwen was 65% loaded.</figcaption>
         </figure>
       </div>
     </section>
     <section id="workstations" aria-labelledby="hosts-heading">
-      <h2 id="hosts-heading">Check a Windows or Fedora workstation</h2>
-      <p class="intro">Select a paired machine to see its operating system, hardware readings, and available shells.</p>
+      <h2 id="hosts-heading">My desktop and laptop</h2>
+      <p class="intro">Both are paired with the Fold. I can switch between them to check disk space or open PowerShell on Windows and Bash on Fedora.</p>
       <div class="pair">
         <figure>
           <a class="still" href="media/windows-workstation.webp" aria-label="Open the full-size Windows screenshot">
             <img src="media/windows-workstation.webp" width="1216" height="1463" loading="lazy" alt="Windows 11 connected in Bastion, with live readings from an RTX 5090 and RTX 4090">
           </a>
-          <figcaption><h3>Windows 11</h3><p>Check each GPU separately on a Ryzen 9 9950X workstation with an RTX 5090 and RTX 4090.</p></figcaption>
+          <figcaption><h3>Windows 11</h3><p>My Ryzen 9 9950X desktop has two NVIDIA cards. Each gets its own temperature, power draw, and VRAM reading.</p></figcaption>
         </figure>
         <figure>
           <a class="still" href="media/fedora-workstation.webp" aria-label="Open the full-size Fedora screenshot">
             <img src="media/fedora-workstation.webp" width="1216" height="1373" loading="lazy" alt="Fedora Linux 44 connected in Bastion, with Bash and disk usage for the root and home filesystems">
           </a>
-          <figcaption><h3>Fedora Linux 44</h3><p>Check free space on the root and home filesystems, then open Bash on the Core i9 laptop.</p></figcaption>
+          <figcaption><h3>Fedora Linux 44</h3><p>On the Core i9 laptop I can check free space on both <code>/</code> and <code>/home</code> before opening Bash.</p></figcaption>
         </figure>
       </div>
     </section>
     <section class="report" id="powershell" aria-labelledby="powershell-heading">
       <div>
-        <h2 id="powershell-heading">Read a hardware report in PowerShell</h2>
-        <p class="intro">Open PowerShell on the Windows workstation and run <code>.&#92;hardware.ps1</code>. The script reports CPU cores and threads, GPU memory and temperature, RAM usage, and free disk space.</p>
+        <h2 id="powershell-heading">A hardware check in PowerShell</h2>
+        <p class="intro">On my desktop, <code>.&#92;hardware.ps1</code> counted 16 cores and 32 threads. Run it from a PowerShell tab to check GPU memory and temperature, RAM usage, and free space on each drive.</p>
         <a href="https://github.com/djcapps/Bastion/blob/main/examples/hardware.ps1">View the PowerShell script</a>
       </div>
       <figure>

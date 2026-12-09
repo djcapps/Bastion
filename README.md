@@ -1,6 +1,6 @@
 # ![Bastion](docs/media/bastion-banner.svg)
 
-Bastion lets you check disk space, watch GPU usage, and open a shell on your workstation from an Android phone. Run the agent on each Windows, Linux, or macOS machine you want to reach. Connections work over your home network or Tailscale.
+I use Bastion on my Galaxy Z Fold to check disk space, see what my GPUs are doing, and open a shell on my machines. Install the Android app on your phone and run the agent on the Windows, Linux, or macOS hosts you want to reach. You can connect over your LAN or Tailscale.
 
 **[Download Bastion v1.0.0](https://github.com/djcapps/Bastion/releases/tag/v1.0.0)** · [Choose a download for your device](https://djcapps.github.io/Bastion/) · [Pair your first workstation](#pair-your-first-workstation)
 
@@ -9,7 +9,7 @@ Bastion lets you check disk space, watch GPU usage, and open a shell on your wor
 <a href="https://djcapps.github.io/Bastion/examples.html">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="https://djcapps.github.io/Bastion/media/windows-workstation.webp">
-    <img src="docs/media/bastion-in-action.gif" alt="Bastion switches from a Windows desktop to a Fedora laptop, runs a hardware check in PowerShell, then shows a local Qwen session." width="720">
+    <img src="docs/media/bastion-in-action.gif" alt="Windows and Fedora on the Fold, followed by a PowerShell hardware check and a local Qwen session." width="720">
   </picture>
 </a>
 
@@ -17,7 +17,7 @@ Bastion lets you check disk space, watch GPU usage, and open a shell on your wor
 
 ### Check a Proxmox cluster from one paired host
 
-One headless P920 gives this Fold a view of the whole Cloyster cluster. The card below is a live capture from the phone. Tap **View guests** to see which node owns each VM or LXC container, whether it's running, and its VMID. If a guest migrates, it moves to its new node on the next refresh.
+Cloyster is my three-node Proxmox cluster. I run the agent on my headless P920, which sits outside the cluster. On my Fold I tap **View guests** to see each VM or LXC container, its ID, whether it's running, and which node it's on. When a guest migrates, it shows up under the new node on the next refresh.
 
 <a href="https://djcapps.github.io/Bastion/examples.html#proxmox"><img src="docs/media/proxmox-live.webp" alt="Cloyster on the Fold: 3 nodes, 8 VMs and 6 containers. View guests opens the inventory." width="680"></a>
 
@@ -28,24 +28,24 @@ One headless P920 gives this Fold a view of the whole Cloyster cluster. The card
 
 </details>
 
-The 1.1 source build adds this view to the Android app and host agent. The agent keeps the read-only Proxmox token on the paired server. [See the guest list](https://djcapps.github.io/Bastion/examples.html#proxmox) · [Set up a headless server](docs/proxmox.md)
+For this setup I'm running the **1.1 source build** on both the Fold and the P920. The read-only Proxmox token stays on the P920. [See the guest list](https://djcapps.github.io/Bastion/examples.html#proxmox) · [Set up a headless server](docs/proxmox.md)
 
 ### Windows and Fedora
 
-The same Galaxy Z Fold is connected to both machines. On the Windows 11 desktop, you can check VRAM and temperature for the RTX 5090 and RTX 4090, then open PowerShell. On the Fedora Linux 44 laptop, you can check free space on `/`, see the RTX 4090 Laptop GPU, and open Bash.
+My Windows 11 desktop has an RTX 5090 and an RTX 4090. I can check each card's VRAM and temperature before opening PowerShell. On my Fedora 44 laptop the same screen shows the RTX 4090 Laptop GPU and free space on `/`. The shell I use there is Bash.
 
 <a href="docs/media/windows-workstation.webp"><img src="docs/media/windows-workstation.webp" alt="Windows 11 desktop connected in Bastion" width="340"></a>
 <a href="docs/media/fedora-workstation.webp"><img src="docs/media/fedora-workstation.webp" alt="Fedora Linux 44 laptop connected in Bastion" width="340"></a>
 
 ### Check hardware from PowerShell
 
-In a Windows shell opened from the Fold, `.\hardware.ps1` reports the Ryzen 9 9950X's 16 cores and 32 threads, how much VRAM each NVIDIA card is using, and the free space on each drive. [Get the PowerShell script](examples/hardware.ps1)
+I ran `.\hardware.ps1` in the desktop's PowerShell session from my Fold. The 16 cores and 32 threads in the output are from my Ryzen 9 9950X. The script also prints VRAM usage for each NVIDIA card and free space on each drive. [Get the PowerShell script](examples/hardware.ps1)
 
 <a href="docs/media/windows-hardware-shell.webp"><img src="docs/media/windows-hardware-shell.webp" alt="Hardware report from PowerShell running on the Windows workstation through Bastion" width="520"></a>
 
 ### Run a local model
 
-This screenshot from the Fold catches Qwen3.8 Flash-Next at 65%, loading on the RTX 5090 and RTX 4090. The recording follows the session into OpenCode. Asked how the system is doing, Qwen reports 97% load on the 5090 and 96% on the 4090, with temperatures and power draw for both. [Watch the 15-second recording](https://djcapps.github.io/Bastion/examples.html#qwen)
+I started Qwen3.8 Flash-Next on both desktop GPUs and took this screenshot at 65%. Once it loaded, I asked “hey. hows the system doing today?” in OpenCode. Qwen reported 97% load on the 5090 and 96% on the 4090, along with temperatures and power draw for both. [Watch the 15-second recording](https://djcapps.github.io/Bastion/examples.html#qwen)
 
 <a href="https://djcapps.github.io/Bastion/examples.html#qwen"><img src="docs/media/qwen-loading.webp" alt="Bastion's PowerShell tab showing Qwen loading on an RTX 5090 and RTX 4090, with progress at 65%" width="560"></a>
 
@@ -57,9 +57,9 @@ This screenshot from the Fold catches Qwen3.8 Flash-Next at 65%, loading on the 
 
 On a trusted LAN, connect directly. For remote access, join the same Tailscale network on both devices before pairing. [Get Tailscale](https://tailscale.com/download) · [See the setup screen](docs/media/workstation-setup.webp)
 
-After pairing, tap the host's ASCII logo for its operating system, processor, and installed memory. A disconnected shell can be resumed while the agent still has the process. The phone's **Local console** includes DNS lookup, TCP checks, and Wake-on-LAN. [Browse the distro logos](docs/media/distro-ascii.webp)
+Tap a host's ASCII logo to see its operating system, processor, and installed memory. If your connection drops, tap **Resume session** to get back to the shell while the agent still has it running. For DNS lookups, TCP checks, or Wake-on-LAN from the phone itself, open **Local console**. [Browse the distro logos](docs/media/distro-ascii.webp)
 
-**Headless server?** In an SSH session from another computer, run `./bastion-agent serve --pair --no-browser` and scan the QR code printed in that terminal. On a server already running the agent, use `bastion-agent pair` as the service account to print a fresh code. With the 1.1 agent and Android app, one paired machine can also show the VMs and containers across a Proxmox cluster. [Set up a cluster view](docs/proxmox.md)
+**Headless server?** SSH in from another computer, run `./bastion-agent serve --pair --no-browser`, and scan the QR code in your terminal. If the agent already runs as a service, run `bastion-agent pair` as its service account to print a fresh code. [Headless pairing and Proxmox setup](docs/proxmox.md)
 
 ## Pairing and updates
 
