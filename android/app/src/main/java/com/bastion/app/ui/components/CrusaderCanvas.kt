@@ -7,14 +7,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import com.bastion.app.data.CharacterEntry
 import com.bastion.app.data.RenderStyle
 import com.bastion.app.nativebridge.BastionNative
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -42,20 +42,15 @@ object AtlasCache {
         }
     }
 
-    fun getOrLoad(context: Context, character: CharacterEntry, style: RenderStyle): Long {
+    fun getOrLoad(context: Context, style: RenderStyle): Long {
         val path = when (style) {
-            RenderStyle.BRAILLE -> character.braillePath
-            RenderStyle.HYBRID -> character.hybridPath
+            RenderStyle.BRAILLE -> "atlases/braille_144.dkb"
+            RenderStyle.HYBRID -> "atlases/hybrid_144.dkh"
         }
-        val key = "${character.id}:${style.name}:$path"
-        loaded[key]?.let { return it }
+        val key = path
         synchronized(lock) {
             loaded[key]?.let { return it }
-            val bytes = if (character.isBundled) {
-                context.assets.open(path).use { it.readBytes() }
-            } else {
-                File(path).readBytes()
-            }
+            val bytes = context.assets.open(path).use { it.readBytes() }
             val id = BastionNative.atlasLoad(bytes)
             if (id > 0) loaded[key] = id
             return id
@@ -70,7 +65,6 @@ object AtlasCache {
  */
 @Composable
 fun CrusaderCanvas(
-    character: CharacterEntry,
     style: RenderStyle,
     magicPulse: Boolean,
     paused: Boolean,
@@ -85,9 +79,9 @@ fun CrusaderCanvas(
     var pulseTime by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
 
-    LaunchedEffect(character.id, style) {
+    LaunchedEffect(style) {
         val loaded = withContext(Dispatchers.IO) {
-            val id = runCatching { AtlasCache.getOrLoad(context, character, style) }.getOrDefault(-1L)
+            val id = runCatching { AtlasCache.getOrLoad(context, style) }.getOrDefault(-1L)
             val dims = IntArray(2)
             val wh = if (id > 0L && BastionNative.atlasDimensions(id, dims) && dims[0] > 0 && dims[1] > 0) {
                 dims[0] to dims[1]
@@ -102,12 +96,13 @@ fun CrusaderCanvas(
 
     // Smooth VSync frame clock (~45 deg/sec = 8.0s per full 360-deg revolution)
     LaunchedEffect(paused, magicPulse) {
+        if (paused) return@LaunchedEffect
         var lastNs = 0L
         while (isActive) {
             withFrameNanos { nowNs ->
                 if (lastNs != 0L) {
                     val dt = ((nowNs - lastNs) / 1_000_000_000.0f).coerceAtMost(0.05f)
-                    if (!paused && !dragging) {
+                    if (!dragging) {
                         angleDeg = (angleDeg + dt * 45.0f) % 360.0f
                     }
                     if (magicPulse) {
@@ -142,6 +137,7 @@ fun CrusaderCanvas(
     Canvas(
         modifier = modifier
             .fillMaxSize()
+            .semantics { contentDescription = "Dark Crusader turntable" }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragging = true },
@@ -184,7 +180,7 @@ fun CrusaderCanvas(
             angleDeg = angleDeg,
             cols = cols,
             rows = rows,
-            pulseEnabled = magicPulse,
+            pulseEnabled = magicPulse && !paused,
             pulseTime = pulseTime,
             outGlyphs = bufHolder.glyphs,
             outFg = bufHolder.fg,
@@ -194,6 +190,7 @@ fun CrusaderCanvas(
 
         // Tune textSize so CascadiaMono glyph advance matches cellW accurately
         fgPaint.textSize = cellH * 0.96f
+        fgPaint.textScaleX = 1f
         val measuredW = fgPaint.measureText("M").coerceAtLeast(1f)
         fgPaint.textScaleX = cellW / measuredW
         fgPaint.isFakeBoldText = (style == RenderStyle.HYBRID)

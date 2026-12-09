@@ -21,7 +21,6 @@ import com.bastion.app.data.ScriptMacro
 import com.bastion.app.ui.theme.BastionColors
 import com.bastion.app.ui.theme.BastionShapes
 import com.bastion.app.ui.theme.BastionType
-import kotlinx.coroutines.delay
 
 /**
  * 3-Layer Floating Completion & Control Bar directly above the mobile keyboard:
@@ -48,7 +47,7 @@ fun CompletionBar(
     onRunHistory: (String) -> Unit,
     onRequestTabComplete: () -> Unit,
     onPasteClipboard: () -> Unit,
-    onCopyViewport: () -> Unit,
+    onSelectLines: () -> Unit,
     onSendRaw: (ByteArray) -> Unit,
     onSendPromptLine: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -57,14 +56,6 @@ fun CompletionBar(
     var addingMacro by remember { mutableStateOf(false) }
     var macroNameDraft by remember { mutableStateOf("") }
     var macroCmdDraft by remember { mutableStateOf("") }
-    var copiedFlash by remember { mutableStateOf(false) }
-
-    LaunchedEffect(copiedFlash) {
-        if (copiedFlash) {
-            delay(1200)
-            copiedFlash = false
-        }
-    }
 
     Column(
         modifier = modifier
@@ -286,10 +277,7 @@ fun CompletionBar(
             ExtraKey("ALT", selected = altArmed) { onToggleAlt() }
             ExtraKey("^C", destructive = true) { onSendRaw(byteArrayOf(0x03)) }
             ExtraKey("PASTE") { onPasteClipboard() }
-            ExtraKey(if (copiedFlash) "COPIED" else "COPY", selected = copiedFlash) {
-                onCopyViewport()
-                copiedFlash = true
-            }
+            ExtraKey("SELECT") { onSelectLines() }
             ExtraKey("←") { onSendRaw("\u001B[D".toByteArray()) }
             ExtraKey("↓") { onSendRaw("\u001B[B".toByteArray()) }
             ExtraKey("↑") { onSendRaw("\u001B[A".toByteArray()) }

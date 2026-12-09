@@ -1,31 +1,27 @@
-# Bastion Privacy Policy
+# Bastion privacy policy
 
-**Effective Date:** December 7, 2026  
-**Contact:** Bastion Maintainer (replace with your support email before publishing)
+Effective December 8, 2026.
 
-## 1. Overview
-Bastion is a direct, local-first mobile terminal and workstation telemetry deck. We do **not** operate cloud relay servers, user accounts, advertising SDKs, analytics trackers, or crash-reporting telemetry services.
+Bastion connects your Android device directly to workstations you choose. The Bastion project runs no account service or cloud relay. The app contains no ads.
 
-## 2. Information We Do NOT Collect
-Bastion does **not** collect, transmit, store, or sell:
-- Personal identifiers, names, email addresses, or location data
-- Terminal session contents, commands, credentials, or SSH keys
-- Host telemetry, IP addresses, or device usage analytics
+## Pairing and sessions
 
-## 3. On-Device Data & Hardware Keystore
-All configuration data stays exclusively on your Android device:
-- **Device Ed25519 Identity Key & Saved Host Records:** Encrypted at rest using hardware-backed Android Keystore (AES-256-GCM) and explicitly excluded from Android cloud backup and device transfer (`allowBackup="false"`).
-- **Command History & Macros:** Stored locally in private app storage; cleared immediately when you uninstall the app or clear app data.
+When you pair a workstation, Bastion sends the pairing token, your device name and a public key to that workstation. Bastion pins the workstation’s certificate and uses an Android Keystore key to encrypt pairing records, including the private key used to authenticate your device. Android app backup is disabled.
 
-## 4. Direct Peer-to-Peer Connections
-When you pair a workstation or connect to a server, Bastion communicates **directly** over your local network (LAN) or private VPN (such as Tailscale or WireGuard) using:
-- Certificate-pinned TLS 1.3 with Ed25519 mutual challenge-response authentication (`bastion-agent`)
-- Standard SSH encrypted transport (`russh`)
-- Optional self-hosted `bastion-studio` server URL explicitly configured by you
+The workstation receives your terminal input and returns shell output and system readings to your phone. The local diagnostics console contacts the network destinations you select. Wake-on-LAN sends a wake packet to your network. When you import text art, the Android file picker gives Bastion access to the file you select.
 
-## 5. Permissions
-- **Camera (`android.permission.CAMERA`):** Requested only when you tap **Scan QR code** to pair a workstation. Frames are processed strictly on-device via MLKit barcode scanning to extract `bastion://pair?...` URIs. No images or video are saved or transmitted.
-- **Network (`INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`):** Required solely to connect directly to hosts you explicitly add and send local Wake-on-LAN packets.
+## Camera and Google ML Kit
 
-## 6. Changes
-If optional cloud features or paid Studio packs are introduced in a future version, this policy will be updated prior to release.
+The QR scanner uses Google’s bundled ML Kit library to read camera frames on your phone. The images and decoded pairing code stay on the phone during recognition. You can also paste a pairing URI without using the camera.
+
+ML Kit sends operational data to Google over HTTPS for diagnostics and usage analytics. This includes an identifier for the installation, details about the device and app, the scanner version, timings, image format and resolution, input and output sizes, scanner events and error codes. Google describes its handling and retention of this data in its [ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) and [data retention policy](https://policies.google.com/technologies/retention).
+
+## Retention and deletion
+
+Pairing records, preferences, tabs, macros, command history and imported text marks are stored in the app’s private storage on your phone. Choose **Remove workstation** to delete its local pairing. Clear Bastion’s storage in Android Settings or uninstall it to delete all of this installation’s local data.
+
+The workstation keeps your device authorization until you revoke it in the host portal. The Bastion agent keeps up to 128 KiB of recent output per session in memory so you can reconnect. It expires detached sessions after an hour. Revoking a device also ends its sessions. Shell history, logs and files saved by programs on the workstation follow that workstation’s settings and can be deleted there.
+
+## Privacy contact
+
+You can reach the Bastion maintainer, djcapps, through [Bastion project issues](https://github.com/djcapps/Bastion/issues). Issues are public. Keep pairing codes, keys and terminal contents private when contacting the project.

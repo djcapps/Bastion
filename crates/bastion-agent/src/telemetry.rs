@@ -1,4 +1,4 @@
-use bastion_proto::{DiskInfo, GpuInfo, HarnessInfo, HarnessKind, HostSnapshot, ShellInfo, UpsInfo};
+use bastion_proto::{DiskInfo, HarnessInfo, HarnessKind, HostSnapshot, ShellInfo, UpsInfo};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{IpAddr, TcpStream};
 use std::path::PathBuf;
@@ -72,7 +72,7 @@ fn collect_sync() -> HostSnapshot {
     let uptime_secs = System::uptime();
 
     let (lan_ip, tailscale_ip, macs) = detect_network();
-    let gpus = detect_all_gpus();
+    let gpus = crate::gpu::sample();
     let disks = detect_disks();
     let ups = detect_nut_ups();
     let shells = detect_shells();
@@ -128,84 +128,6 @@ pub fn compact_cpu_label(raw: &str, threads: u16) -> String {
     } else {
         format!("{} {}T", trimmed, threads)
     }
-}
-
-/// Detect NVIDIA GPUs first via nvidia-smi, then fall back to OS GPU discovery (AMD / Intel / Apple).
-fn detect_all_gpus() -> Vec<GpuInfo> {
-    let nvidia = detect_nvidia_gpus();
-    if !nvidia.is_empty() {
-        return nvidia;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        if let Ok(out) = Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-Command",
-                "Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name",
-            ])
-            .output()
-        {
-            if out.status.success() {
-                let mut gpus = Vec::new();
-                for line in String::from_utf8_lossy(&out.stdout).lines() {
-                    let name = line.trim();
-                    if name.is_empty()
-                        || name.contains("Microsoft Basic")
-                        || name.contains("Virtual")
-                        || name.contains("Parsec")
-                    {
-                        continue;
-                    }
-                    let short = name
-                        .replace("AMD Radeon(TM) ", "Radeon ")
-                        .replace("AMD Radeon ", "Radeon ")
-                        .replace("Intel(R) ", "Intel ")
-                        .trim()
-                        .to_string();
-                    gpus.push(GpuInfo {
-                        name: short,
-                        util_pct: 0,
-                        temp_c: 0,
-                        vram_used_mb: 0,
-                        vram_total_mb: 0,
-                        power_w: 0.0,
-                    });
-                }
-                gpus.truncate(4);
-                return gpus;
-            }
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        if let Ok(out) = Command::new("system_profiler")
-            .args(["SPDisplaysDataType"])
-            .output()
-        {
-            if out.status.success() {
-                let mut gpus = Vec::new();
-                for line in String::from_utf8_lossy(&out.stdout).lines() {
-                    if let Some(rest) = line.trim().strip_prefix("Chipset Model:") {
-                        let name = rest.trim().to_string();
-                        if !name.is_empty() {
-                            gpus.push(GpuInfo {
-                                name,
-                                util_pct: 0,
-                                temp_c: 0,
-                                vram_used_mb: 0,
-                                vram_total_mb: 0,
-                                power_w: 0.0,
-                            });
-                        }
-                    }
-                }
-                gpus.truncate(4);
-                return gpus;
-            }
-        }
-    }
-    Vec::new()
 }
 
 fn detect_runtimes(has_ups: bool) -> Vec<String> {
@@ -298,46 +220,15 @@ pub fn detect_network() -> (Option<String>, Option<String>, Vec<String>) {
     (lan_ip, ts_ip, macs)
 }
 
-fn detect_nvidia_gpus() -> Vec<GpuInfo> {
-    let out = Command::new("nvidia-smi")
-        .args([
-            "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw",
-            "--format=csv,noheader,nounits",
-        ])
-        .output();
-    let Ok(out) = out else {
-        return Vec::new();
-    };
-    if !out.status.success() {
-        return Vec::new();
-    }
-    let text = String::from_utf8_lossy(&out.stdout);
-    let mut gpus = Vec::new();
-    for line in text.lines() {
-        let cols: Vec<&str> = line.split(',').map(|s| s.trim()).collect();
-        if cols.len() >= 6 {
-            let name = cols[0]
-                .replace("NVIDIA GeForce ", "")
-                .replace("NVIDIA ", "")
-                .trim()
-                .to_string();
-            gpus.push(GpuInfo {
-                name,
-                util_pct: cols[1].parse::<f32>().unwrap_or(0.0).round() as u8,
-                temp_c: cols[2].parse::<f32>().unwrap_or(0.0).round() as i32,
-                vram_used_mb: cols[3].parse::<f32>().unwrap_or(0.0).round() as u32,
-                vram_total_mb: cols[4].parse::<f32>().unwrap_or(0.0).round() as u32,
-                power_w: cols[5].parse::<f32>().unwrap_or(0.0),
-            });
-        }
-    }
-    gpus
-}
-
 fn detect_disks() -> Vec<DiskInfo> {
+    #[cfg(target_os = "linux")]
+    let wsl = std::fs::read_to_string("/proc/sys/kernel/osrelease")
+        .unwrap_or_default().to_ascii_lowercase().contains("microsoft");
     let disks = Disks::new_with_refreshed_list();
     let mut out = Vec::new();
     for d in &disks {
+        #[cfg(target_os = "linux")]
+        if wsl && is_wsl_system_mount(d.mount_point()) { continue; }
         let total = d.total_space();
         if total < 2 * 1024 * 1024 * 1024 {
             continue;
@@ -355,8 +246,30 @@ fn detect_disks() -> Vec<DiskInfo> {
             });
         }
     }
-    out.truncate(4);
+    out.sort_by(|a, b| a.mount.cmp(&b.mount));
+    out.truncate(32);
     out
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn is_wsl_system_mount(path: &std::path::Path) -> bool {
+    ["/usr/lib/wsl", "/mnt/wslg", "/mnt/wsl", "/usr/lib/modules", "/lib/modules",
+        "/usr/src/linux-headers", "/run/WSL", "/init"].iter().any(|prefix| path.starts_with(prefix))
+        || path.to_str().is_some_and(|p| p.starts_with("/usr/src/linux-headers-"))
+}
+
+#[cfg(test)]
+mod disk_tests {
+    use super::*;
+    #[test]
+    fn wsl_plumbing_excluded_but_user_volumes_retained() {
+        for path in ["/usr/lib/wsl/drivers", "/mnt/wslg/distro", "/usr/lib/modules/kernel", "/usr/src/linux-headers-6.1"] {
+            assert!(is_wsl_system_mount(path.as_ref()));
+        }
+        for path in ["/", "/mnt/c", "/mnt/e", "/mnt/wsl-data"] {
+            assert!(!is_wsl_system_mount(path.as_ref()));
+        }
+    }
 }
 
 fn detect_nut_ups() -> Option<UpsInfo> {

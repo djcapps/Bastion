@@ -208,8 +208,12 @@ fn hex_val(b: u8) -> Option<u8> {
 pub struct GpuInfo {
     pub name: String,
     pub util_pct: u8,
+    #[serde(default)]
+    pub load_unavailable: bool,
     pub temp_c: i32,
     pub vram_used_mb: u32,
+    #[serde(default)]
+    pub vram_used_unavailable: bool,
     pub vram_total_mb: u32,
     pub power_w: f32,
 }
@@ -311,12 +315,16 @@ pub enum ClientMsg {
     /// Open an interactive PTY session (shell or detected CLI harness).
     OpenShell {
         session_id: String,
+        #[serde(default)]
+        resumable: bool,
         shell_id: String,
         cwd: Option<String>,
         command: Option<String>,
         cols: u16,
         rows: u16,
     },
+    /// Rebind an existing device-owned PTY and replay output starting at byte offset.
+    AttachShell { session_id: String, after: u64 },
     /// Raw UTF-8/ANSI input bytes (base64-encoded) into an active PTY.
     PtyInput {
         session_id: String,
@@ -368,6 +376,9 @@ pub enum ServerMsg {
     AuthOk {
         host_name: String,
         snapshot: HostSnapshot,
+        /// Random per-agent-process identity. Older agents omit this capability.
+        #[serde(default)]
+        session_epoch: Option<String>,
     },
     /// Authentication or pairing failed.
     AuthError {
@@ -383,10 +394,15 @@ pub enum ServerMsg {
         shell_label: String,
         cwd: String,
     },
+    ShellUnavailable { session_id: String, message: String },
     /// Raw PTY output stream (base64-encoded).
     PtyOutput {
         session_id: String,
         data_b64: String,
+        #[serde(default)]
+        offset: Option<u64>,
+        #[serde(default)]
+        replay: bool,
     },
     /// PTY process exited.
     ShellClosed {
@@ -417,6 +433,14 @@ pub enum ServerMsg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_output_and_open_default_to_transport_scoped_sessions() {
+        let msg: ClientMsg = serde_json::from_str(r#"{"type":"open_shell","session_id":"1","shell_id":"sh","cols":80,"rows":24}"#).unwrap();
+        assert!(matches!(msg, ClientMsg::OpenShell { resumable: false, .. }));
+        let msg: ServerMsg = serde_json::from_str(r#"{"type":"pty_output","session_id":"1","data_b64":"YQ=="}"#).unwrap();
+        assert!(matches!(msg, ServerMsg::PtyOutput { offset: None, replay: false, .. }));
+    }
 
     #[test]
     fn pair_uri_roundtrip() {

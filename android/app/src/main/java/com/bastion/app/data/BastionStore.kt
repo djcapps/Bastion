@@ -7,26 +7,23 @@ import android.util.Base64
 import com.bastion.app.nativebridge.BastionNative
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/**
- * Hardware-backed Android Keystore AES-256-GCM sealer for Ed25519 keys and saved SSH credentials.
- * Transparently reads legacy plaintext entries and re-seals them on next write so existing paired
- * workstations stay connected across upgrades.
- */
-private object KeystoreSealer {
+private object KeystoreSealer : StateCipher {
     private const val PROVIDER = "AndroidKeyStore"
     private const val ALIAS = "bastion_master_aes_v1"
     private const val PREFIX = "enc:v1:"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
-    private fun getOrCreateKey(): SecretKey {
+    private fun getKey(create: Boolean): SecretKey {
         val ks = KeyStore.getInstance(PROVIDER).apply { load(null) }
         (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        check(create && !ks.containsAlias(ALIAS)) { "Key unavailable" }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
         val spec = KeyGenParameterSpec.Builder(
             ALIAS,
@@ -40,79 +37,45 @@ private object KeystoreSealer {
         return gen.generateKey()
     }
 
-    fun seal(plain: String): String {
-        return runCatching {
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-            val iv = cipher.iv // 12-byte GCM nonce
-            val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-            val combined = ByteArray(iv.size + ct.size)
-            System.arraycopy(iv, 0, combined, 0, iv.size)
-            System.arraycopy(ct, 0, combined, iv.size, ct.size)
-            PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP)
-        }.getOrDefault(plain)
+    override fun seal(plain: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getKey(create = true))
+        val encrypted = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        return PREFIX + Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
     }
 
-    fun unseal(raw: String): String {
-        if (!raw.startsWith(PREFIX)) return raw
-        return runCatching {
-            val combined = Base64.decode(raw.removePrefix(PREFIX), Base64.NO_WRAP)
-            if (combined.size < 13) return ""
-            val iv = combined.copyOfRange(0, 12)
-            val ct = combined.copyOfRange(12, combined.size)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(ct), Charsets.UTF_8)
-        }.getOrDefault("")
+    override fun open(sealed: String): String {
+        require(sealed.startsWith(PREFIX)) { "Unsupported encrypted format" }
+        val bytes = Base64.decode(sealed.removePrefix(PREFIX), Base64.NO_WRAP)
+        require(bytes.size >= 28) { "Incomplete ciphertext" }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getKey(create = false), GCMParameterSpec(128, bytes, 0, 12))
+        return cipher.doFinal(bytes, 12, bytes.size - 12).toString(Charsets.UTF_8)
     }
-
-    fun isSealed(raw: String?): Boolean = raw != null && raw.startsWith(PREFIX)
 }
 
 class BastionStore(context: Context) {
     private val prefs = context.getSharedPreferences("bastion_prefs", Context.MODE_PRIVATE)
-
-    fun getOrCreateKeypair(): Pair<String, String> {
-        val rawSec = prefs.getString("ed25519_secret", null)
-        val pub = prefs.getString("ed25519_pubkey", null)
-        if (!rawSec.isNullOrBlank() && !pub.isNullOrBlank()) {
-            val sec = KeystoreSealer.unseal(rawSec)
-            if (sec.isNotBlank()) {
-                // Transparently upgrade legacy plaintext secret into hardware-backed Keystore seal
-                if (!KeystoreSealer.isSealed(rawSec)) {
-                    prefs.edit().putString("ed25519_secret", KeystoreSealer.seal(sec)).apply()
+    private val paired = PairedStateFile(
+        File(context.noBackupFilesDir, "pairing.v2"), KeystoreSealer,
+        object : LegacyIdentityPreferences {
+            override fun read(key: String) = prefs.getString(key, null)
+            override fun removeIdentityEntries() {
+                val keys = listOf("ed25519_secret", "ed25519_pubkey", "hosts_json")
+                if (keys.any(prefs::contains)) {
+                    val edit = prefs.edit()
+                    keys.forEach { edit.remove(it) }
+                    check(edit.commit()) { "Could not remove migrated preferences" }
                 }
-                return sec to pub
             }
         }
-        val raw = JSONObject(BastionNative.generateKeypair())
-        val newSec = raw.getString("secret_hex")
-        val newPub = raw.getString("pubkey_hex")
-        prefs.edit()
-            .putString("ed25519_secret", KeystoreSealer.seal(newSec))
-            .putString("ed25519_pubkey", newPub)
-            .apply()
-        return newSec to newPub
+    ) {
+        val pair = JSONObject(BastionNative.generateKeypair())
+        pair.getString("secret_hex") to pair.getString("pubkey_hex")
     }
 
-    fun loadHosts(): List<SavedHost> {
-        val rawStored = prefs.getString("hosts_json", "[]") ?: "[]"
-        val raw = KeystoreSealer.unseal(rawStored)
-        val arr = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
-        val hosts = (0 until arr.length()).mapNotNull {
-            runCatching { SavedHost.fromJson(arr.getJSONObject(it)) }.getOrNull()
-        }
-        if (hosts.isNotEmpty() && !KeystoreSealer.isSealed(rawStored)) {
-            saveHosts(hosts)
-        }
-        return hosts
-    }
-
-    fun saveHosts(hosts: List<SavedHost>) {
-        val arr = JSONArray()
-        hosts.forEach { arr.put(it.toJson()) }
-        prefs.edit().putString("hosts_json", KeystoreSealer.seal(arr.toString())).apply()
-    }
+    internal fun loadPairedState() = paired.load()
+    fun saveHosts(hosts: List<SavedHost>) = paired.updateHosts(hosts)
 
     fun loadMacros(): List<ScriptMacro> {
         val raw = prefs.getString("macros_json", null)

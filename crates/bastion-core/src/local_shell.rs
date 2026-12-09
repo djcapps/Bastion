@@ -14,7 +14,7 @@ pub struct HostEntry {
     pub online: bool,
 }
 
-/// Play-Store-safe built-in local Rust shell (zero unsigned binary downloads).
+/// Restricted diagnostic console running on the Android device.
 /// Supports pipelines (`|`), env vars, saved script macros, Wake-on-LAN, TCP ping, DNS, and host inspection.
 pub struct LocalShell {
     pub env: HashMap<String, String>,
@@ -29,7 +29,6 @@ const BUILTINS: &[(&str, &str)] = &[
     ("wake", "Send Wake-on-LAN magic packet: wake <host|mac>"),
     ("ping", "TCP reachability probe: ping <host[:port]>"),
     ("dns", "Resolve hostname to IP addresses: dns <hostname>"),
-    ("http", "Fetch HTTP status & headers: http <url>"),
     ("grep", "Filter piped lines containing pattern: <cmd> | grep <pat>"),
     ("head", "Show first N lines: <cmd> | head [n]"),
     ("tail", "Show last N lines: <cmd> | tail [n]"),
@@ -180,14 +179,15 @@ impl LocalShell {
         match cmd.as_str() {
             "clear" => "\x1b[2J\x1b[H".into(),
             "help" => {
-                let mut out = String::from("\x1b[1;38;2;242;241;248mBASTION LOCAL SHELL\x1b[0m  \x1b[38;2;154;159;165m(Play-Store-safe Rust runtime)\x1b[0m\n");
+                let mut out = String::from("\x1b[1;38;2;242;241;248mANDROID LOCAL CONSOLE\x1b[0m  \x1b[38;2;154;159;165m(built-in diagnostics)\x1b[0m\n");
                 for &(name, desc) in BUILTINS {
                     out.push_str(&format!("  \x1b[38;2;154;150;214m{:<8}\x1b[0m {}\n", name, desc));
                 }
                 out
             }
+            "ssh" => "Open a paired workstation shell and run ssh user@host there. It uses that workstation's OpenSSH client, keys and known hosts.\n".into(),
             "echo" => format!("{}\n", args.join(" ")),
-            "uname" => "Bastion LocalShell 0.1.0 (rust-core / android-sandbox)\n".into(),
+            "uname" => format!("Bastion LocalShell {} (rust-core / android-sandbox)\n", env!("CARGO_PKG_VERSION")),
             "date" => {
                 let secs = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -210,7 +210,7 @@ impl LocalShell {
             }
             "hosts" => {
                 if self.hosts.is_empty() {
-                    return "No paired hosts yet. Tap '+ Pair Host' to scan a bastion-agent QR code.\n".into();
+                    return "No paired hosts yet. Tap 'Pair workstation' to scan a bastion-agent QR code.\n".into();
                 }
                 let mut out = String::new();
                 for h in &self.hosts {

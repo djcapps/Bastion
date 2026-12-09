@@ -2,7 +2,7 @@ package com.bastion.app.nativebridge
 
 /**
  * Direct JNI bridge to `libbastion_core.so` (Rust).
- * Uses flat primitive arrays for 60-120 Hz atlas and VT100 terminal rendering with zero per-cell GC.
+ * Fills primitive arrays for the atlas and terminal canvases.
  */
 object BastionNative {
     init {
@@ -26,6 +26,7 @@ object BastionNative {
 
     // --- VT100 / xterm-256 / truecolor Terminal ---
     external fun termCreate(cols: Int, rows: Int): Long
+    external fun termRestore(termId: Long)
     external fun termFeed(termId: Long, data: ByteArray)
     external fun termResize(termId: Long, cols: Int, rows: Int)
     external fun termSnapshot(
@@ -37,7 +38,8 @@ object BastionNative {
         outMeta: IntArray // [cols, rows, cursor_col, cursor_row, cursor_visible, scrollback_len]
     ): Boolean
     external fun termCurrentLine(termId: Long): String
-    external fun termVisibleText(termId: Long): String
+    external fun termCopyLines(termId: Long, scrollOffset: Int): String
+    external fun termBracketedPaste(termId: Long): Boolean
     external fun termDestroy(termId: Long)
 
     // --- Crypto, QR Pairing, WOL & Play-Store-safe Local Rust Shell ---
@@ -59,6 +61,7 @@ object BastionNative {
         cols: Int,
         rows: Int
     ): Boolean
+    external fun agentAttachShell(connId: Long, termId: Long): Boolean
     external fun agentSendInput(connId: Long, termId: Long, data: ByteArray): Boolean
     external fun agentResizePty(connId: Long, termId: Long, cols: Int, rows: Int)
     external fun agentComplete(
@@ -77,12 +80,6 @@ object BastionNative {
     ): Boolean
     external fun agentCloseShell(connId: Long, termId: Long)
     external fun agentDisconnect(connId: Long)
-
-    // --- Standard SSH Fallback (Stock Linux / NAS / Router servers) ---
-    external fun sshConnect(termId: Long, specJson: String): String
-    external fun sshSendInput(sshId: Long, data: ByteArray): Boolean
-    external fun sshResize(sshId: Long, termId: Long, cols: Int, rows: Int)
-    external fun sshClose(sshId: Long)
 
     // --- Batched Event Queue ---
     external fun drainEvents(): String

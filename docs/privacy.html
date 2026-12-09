@@ -17,6 +17,8 @@
     .card { background:var(--glass); border:1px solid var(--hairline); border-radius:12px; padding:22px; margin-bottom:16px; }
     h2 { font-size:16px; margin-bottom:8px; color:var(--bone); }
     p, li { color:var(--steel); font-size:14.5px; }
+    .card p + p { margin-top:12px; }
+    .card a { text-decoration:underline; }
     ul { padding-left:20px; display:flex; flex-direction:column; gap:6px; }
     code { font-family:"JetBrains Mono",Consolas,monospace; color:var(--bone); font-size:13px; }
   </style>
@@ -28,39 +30,30 @@
     <a href="./">&larr; Back to Download</a>
   </header>
   <h1>Privacy Policy</h1>
-  <p class="meta">Effective Date: December 7, 2026</p>
-
-  <div class="card">
-    <h2>1. Overview</h2>
-    <p>Bastion is a direct, local-first mobile terminal and workstation telemetry command deck. We do not operate cloud relay servers, user accounts, advertising SDKs, analytics trackers, or third-party telemetry collection.</p>
-  </div>
-
-  <div class="card">
-    <h2>2. Data We Do Not Collect</h2>
-    <ul>
-      <li>No personal identifiers, email addresses, or location data</li>
-      <li>No terminal output, command history, credentials, or SSH private keys</li>
-      <li>No workstation telemetry, IP addresses, or usage analytics</li>
-    </ul>
-  </div>
-
-  <div class="card">
-    <h2>3. On-Device Hardware Keystore Storage</h2>
-    <p>Your device Ed25519 identity key and saved host credentials remain strictly on your Android device, encrypted at rest using hardware-backed Android Keystore (AES-256-GCM), and excluded from Android cloud backup and device transfers (<code>allowBackup="false"</code>).</p>
-  </div>
-
-  <div class="card">
-    <h2>4. Direct Peer-to-Peer Connections</h2>
-    <p>Bastion connects directly to machines you explicitly pair over your local LAN or private VPN (such as Tailscale or WireGuard) using certificate-pinned TLS 1.3 with Ed25519 mutual authentication or standard SSH.</p>
-  </div>
-
-  <div class="card">
-    <h2>5. Permissions</h2>
-    <ul>
-      <li><strong>Camera (<code>CAMERA</code>):</strong> Requested only when you tap <em>Scan QR code</em>. Camera frames are processed exclusively on-device via MLKit to parse local <code>bastion://pair?...</code> QR codes. No photos or video are ever stored or transmitted.</li>
-      <li><strong>Network (<code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>, <code>ACCESS_WIFI_STATE</code>):</strong> Used solely to connect directly to your paired hosts and send local Wake-on-LAN packets.</li>
-    </ul>
-  </div>
+  <p class="meta">Effective December 8, 2026</p>
+  <section class="card">
+    <h2>Direct connections</h2>
+    <p>Bastion connects your Android device directly to workstations you choose. The Bastion project runs no account service or cloud relay. The app contains no ads.</p>
+  </section>
+  <section class="card">
+    <h2>Pairing and sessions</h2>
+    <p>When you pair a workstation, Bastion sends the pairing token, your device name and a public key to that workstation. Bastion pins the workstation’s certificate and uses an Android Keystore key to encrypt pairing records, including the private key used to authenticate your device. Android app backup is disabled.</p>
+    <p>The workstation receives your terminal input and returns shell output and system readings to your phone. The local diagnostics console contacts the network destinations you select. Wake-on-LAN sends a wake packet to your network. When you import text art, the Android file picker gives Bastion access to the file you select.</p>
+  </section>
+  <section class="card">
+    <h2>Camera and Google ML Kit</h2>
+    <p>The QR scanner uses Google’s bundled ML Kit library to read camera frames on your phone. The images and decoded pairing code stay on the phone during recognition. You can also paste a pairing URI without using the camera.</p>
+    <p>ML Kit sends operational data to Google over HTTPS for diagnostics and usage analytics. This includes an identifier for the installation, details about the device and app, the scanner version, timings, image format and resolution, input and output sizes, scanner events and error codes. Google describes its handling and retention of this data in its <a href="https://developers.google.com/ml-kit/android-data-disclosure">ML Kit data disclosure</a> and <a href="https://policies.google.com/technologies/retention">data retention policy</a>.</p>
+  </section>
+  <section class="card">
+    <h2>Retention and deletion</h2>
+    <p>Pairing records, preferences, tabs, macros, command history and imported text marks are stored in the app’s private storage on your phone. Choose <strong>Remove workstation</strong> to delete its local pairing. Clear Bastion’s storage in Android Settings or uninstall it to delete all of this installation’s local data.</p>
+    <p>The workstation keeps your device authorization until you revoke it in the host portal. The Bastion agent keeps up to 128 KiB of recent output per session in memory so you can reconnect. It expires detached sessions after an hour. Revoking a device also ends its sessions. Shell history, logs and files saved by programs on the workstation follow that workstation’s settings and can be deleted there.</p>
+  </section>
+  <section class="card">
+    <h2>Privacy contact</h2>
+    <p>You can reach the Bastion maintainer, djcapps, through <a href="https://github.com/djcapps/Bastion/issues">Bastion project issues</a>. Issues are public. Keep pairing codes, keys and terminal contents private when contacting the project.</p>
+  </section>
 </div>
 </body>
 </html>

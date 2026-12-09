@@ -20,7 +20,9 @@ case "$ARCH" in
 esac
 
 ASSET="bastion-agent-${OS_TAG}-${ARCH_TAG}.tar.gz"
-URL="https://github.com/${REPO}/releases/latest/download/${ASSET}"
+RELEASE_PATH="latest/download"
+if [ -n "${BASTION_TAG:-}" ]; then RELEASE_PATH="download/${BASTION_TAG}"; fi
+URL="https://github.com/${REPO}/releases/${RELEASE_PATH}/${ASSET}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 

@@ -20,6 +20,7 @@ pub struct PortalCtx {
     pub agent_port: u16,
     pub portal_port: u16,
     pub csrf_token: String,
+    pub sessions: Arc<crate::pty::PtyManager>,
 }
 
 /// Bind loopback-only HTTP pairing dashboard on `127.0.0.1:{preferred_port}` (or fallback ports).
@@ -27,6 +28,7 @@ pub async fn start_portal(
     identity: Arc<config::AgentIdentity>,
     agent_port: u16,
     preferred_port: u16,
+    sessions: Arc<crate::pty::PtyManager>,
 ) -> anyhow::Result<u16> {
     let mut bound = None;
     for offset in 0..8u16 {
@@ -47,6 +49,7 @@ pub async fn start_portal(
         agent_port,
         portal_port: actual_port,
         csrf_token: hex::encode(csrf_bytes),
+        sessions,
     });
 
     tokio::spawn(async move {
@@ -194,7 +197,8 @@ async fn handle_http(mut stream: TcpStream, ctx: Arc<PortalCtx>) -> anyhow::Resu
             let mut store = config::load_store();
             let before = store.clients.len();
             store.clients.retain(|c| c.pubkey_hex != pubkey);
-            let _ = config::save_store(&store);
+            config::save_store(&store)?;
+            ctx.sessions.revoke(pubkey);
             let removed = before.saturating_sub(store.clients.len());
             let resp = serde_json::json!({ "ok": true, "removed": removed }).to_string();
             send_response(&mut stream, "200 OK", "application/json", &resp).await?;
@@ -400,7 +404,7 @@ const PORTAL_HTML: &str = r##"<!doctype html>
       <section class="card">
         <div class="overline">Paired Phones (<span id="clientCount">0</span>)</div>
         <div id="clientsList" style="display:flex;flex-direction:column;gap:8px">
-          <div class="mono">Open Bastion on Android &rarr; <b>+ Add host</b> &rarr; <b>Scan QR code</b>.</div>
+          <div class="mono">Open Bastion on Android &rarr; <b>Pair workstation</b> &rarr; <b>Scan QR code</b>.</div>
         </div>
       </section>
     </div>
@@ -429,7 +433,7 @@ function render(d) {
   document.getElementById("hostName").textContent = d.host_name;
   document.getElementById("qrBytes").textContent = d.qr_bytes || "--";
   document.getElementById("osName").textContent = d.os_name;
-  document.getElementById("cpuRam").textContent = `${d.cpu_summary || "--"} · ${d.ram_gb || "--"} GB`;
+  document.getElementById("cpuRam").textContent = `${d.cpu_summary || "--"} · ${d.ram_gb || "--"} GiB`;
   document.getElementById("gpus").textContent = (d.gpus || []).join(" · ") || "None detected";
   document.getElementById("lanIp").textContent = d.lan_ip ? `${d.lan_ip}:${d.port}` : "None";
   document.getElementById("tsIp").textContent = d.tailscale_ip ? `${d.tailscale_ip}:${d.port}` : "Not detected";
@@ -460,7 +464,7 @@ function render(d) {
 
   const listEl = document.getElementById("clientsList");
   if (clients.length === 0) {
-    listEl.innerHTML = `<div class="mono">Open Bastion on Android &rarr; <b>+ Add host</b> &rarr; <b>Scan QR code</b>.</div>`;
+    listEl.innerHTML = `<div class="mono">Open Bastion on Android &rarr; <b>Pair workstation</b> &rarr; <b>Scan QR code</b>.</div>`;
   } else {
     listEl.innerHTML = clients.map(c => `
       <div class="device">

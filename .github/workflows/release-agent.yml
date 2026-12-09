@@ -1,4 +1,4 @@
-name: Build & Release Bastion Host Agent
+name: Package Bastion beta
 
 on:
   push:
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0-beta.1)"
-        required: false
-        default: "v0.1.0-beta.1"
+        description: "Release tag (e.g. v0.1.0-beta.2)"
+        required: true
+        default: "v0.1.0-beta.2"
 
 permissions:
   contents: write
@@ -50,6 +50,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -83,8 +85,53 @@ jobs:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
 
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Build both JNI libraries
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
+          cargo install --locked cargo-ndk
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" cargo ndk -P 28 -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build --locked --release -p bastion-core
+      - name: Sign and verify Android packages
+        working-directory: android
+        env:
+          BASTION_KEYSTORE_BASE64: ${{ secrets.BASTION_KEYSTORE_BASE64 }}
+          BASTION_STORE_PASSWORD: ${{ secrets.BASTION_STORE_PASSWORD }}
+          BASTION_KEY_ALIAS: ${{ secrets.BASTION_KEY_ALIAS }}
+          BASTION_KEY_PASSWORD: ${{ secrets.BASTION_KEY_PASSWORD }}
+        run: |
+          export BASTION_KEYSTORE_PATH="$RUNNER_TEMP/bastion-upload.jks"
+          trap 'rm -f "$BASTION_KEYSTORE_PATH"' EXIT
+          umask 077
+          test -n "$BASTION_KEYSTORE_BASE64"
+          printf '%s' "$BASTION_KEYSTORE_BASE64" | base64 --decode > "$BASTION_KEYSTORE_PATH"
+          bash gradlew testDebugUnitTest lintRelease assembleRelease bundleRelease
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk ../dist/bastion-android.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../dist/bastion-android.aab
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify ../dist/bastion-android.apk
+          jarsigner -verify ../dist/bastion-android.aab
+          keytool -printcert -jarfile ../dist/bastion-android.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-signed
+          path: dist/bastion-android.*
+
   publish:
-    needs: build
+    needs: [build, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -94,12 +141,13 @@ jobs:
 
       - name: Generate SHA256SUMS.txt
         working-directory: release-assets
-        run: sha256sum bastion-agent-* > SHA256SUMS.txt
+        run: sha256sum bastion-* > SHA256SUMS.txt
 
-      - name: Publish GitHub Release
+      - name: Prepare draft GitHub release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
-          name: Bastion Host Agent ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+          name: Bastion ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+          draft: true
           generate_release_notes: true
           files: release-assets/*

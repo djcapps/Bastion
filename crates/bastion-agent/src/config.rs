@@ -35,6 +35,9 @@ pub struct AgentIdentity {
 }
 
 pub fn data_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("BASTION_DATA_DIR").filter(|dir| !dir.is_empty()) {
+        return PathBuf::from(dir);
+    }
     let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
     base.join(".bastion")
 }

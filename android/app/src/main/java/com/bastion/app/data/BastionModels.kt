@@ -3,8 +3,6 @@ package com.bastion.app.data
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class HostKind { AGENT, SSH }
-
 enum class HostStatus { ONLINE, WARN, CRIT, OFFLINE }
 
 enum class RenderStyle { BRAILLE, HYBRID }
@@ -12,7 +10,6 @@ enum class RenderStyle { BRAILLE, HYBRID }
 data class SavedHost(
     val id: String,
     val name: String,
-    val kind: HostKind,
     val lanIp: String? = null,
     val tailscaleIp: String? = null,
     val port: Int = 9842,
@@ -26,10 +23,6 @@ data class SavedHost(
     val knownShells: List<String> = emptyList(),
     val knownHarnesses: List<String> = emptyList(),
     val knownRuntimes: List<String> = emptyList(),
-    // Standard SSH fallback fields
-    val sshUser: String = "",
-    val sshPassword: String = "",
-    val sshKeyPem: String = ""
 ) {
     fun endpoints(): List<String> = listOfNotNull(tailscaleIp, lanIp).filter { it.isNotBlank() }
 
@@ -38,7 +31,6 @@ data class SavedHost(
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("name", name)
-        put("kind", kind.name)
         put("lan_ip", lanIp ?: "")
         put("tailscale_ip", tailscaleIp ?: "")
         put("port", port)
@@ -51,9 +43,6 @@ data class SavedHost(
         put("known_shells", JSONArray(knownShells))
         put("known_harnesses", JSONArray(knownHarnesses))
         put("known_runtimes", JSONArray(knownRuntimes))
-        put("ssh_user", sshUser)
-        put("ssh_password", sshPassword)
-        put("ssh_key_pem", sshKeyPem)
     }
 
     companion object {
@@ -64,13 +53,12 @@ data class SavedHost(
 
         fun fromJson(o: JSONObject): SavedHost {
             return SavedHost(
-                id = o.optString("id"),
-                name = o.optString("name"),
-                kind = runCatching { HostKind.valueOf(o.optString("kind", "AGENT")) }.getOrDefault(HostKind.AGENT),
+                id = o.getString("id").also { require(it.isNotBlank()) },
+                name = o.getString("name").also { require(it.isNotBlank()) },
                 lanIp = o.optString("lan_ip").takeIf { it.isNotBlank() },
                 tailscaleIp = o.optString("tailscale_ip").takeIf { it.isNotBlank() },
                 port = o.optInt("port", 9842),
-                certSha256 = o.optString("cert_sha256"),
+                certSha256 = o.getString("cert_sha256").also { require(it.matches(Regex("[0-9a-fA-F]{64}"))) },
                 macs = readStrList(o, "macs"),
                 os = o.optString("os", "unknown"),
                 cpuSummary = o.optString("cpu_summary").takeIf { it.isNotBlank() && it != "null" },
@@ -79,9 +67,6 @@ data class SavedHost(
                 knownShells = readStrList(o, "known_shells"),
                 knownHarnesses = readStrList(o, "known_harnesses"),
                 knownRuntimes = readStrList(o, "known_runtimes"),
-                sshUser = o.optString("ssh_user"),
-                sshPassword = o.optString("ssh_password"),
-                sshKeyPem = o.optString("ssh_key_pem")
             )
         }
     }
@@ -164,9 +149,9 @@ data class HostSnapshotData(
                 val g = gpusArr.getJSONObject(it)
                 GpuTelemetry(
                     name = g.optString("name"),
-                    utilPct = g.optInt("util_pct"),
+                    utilPct = if (g.optBoolean("load_unavailable")) -1 else g.optInt("util_pct", -1),
                     tempC = g.optInt("temp_c"),
-                    vramUsedMb = g.optInt("vram_used_mb"),
+                    vramUsedMb = if (g.optBoolean("vram_used_unavailable")) -1 else g.optInt("vram_used_mb", -1),
                     vramTotalMb = g.optInt("vram_total_mb"),
                     powerW = g.optDouble("power_w", 0.0).toFloat()
                 )
@@ -247,15 +232,19 @@ data class ScriptMacro(
     val command: String
 )
 
-enum class SessionKind { LOCAL, AGENT, SSH }
+enum class SessionKind { LOCAL, AGENT }
+enum class SessionState { OPENING, ATTACHED, DETACHED, ENDED }
 
 data class TerminalTab(
+    val state: SessionState = SessionState.ATTACHED,
+    val statusText: String = "",
+    val epoch: String = "",
+    val closePending: Boolean = false,
     val termId: Long,
     val title: String,
     val kind: SessionKind,
     val hostId: String? = null,
     val connId: Long = -1L,
-    val sshId: Long = -1L,
     val shellId: String = "local",
     val cwd: String = "",
     val isHarness: Boolean = false

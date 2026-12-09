@@ -131,7 +131,10 @@ pub enum AgentEvent {
     PtyOutput {
         session_id: String,
         bytes: Vec<u8>,
+        offset: Option<u64>,
+        replay: bool,
     },
+    ShellUnavailable { session_id: String, message: String },
     ShellClosed {
         session_id: String,
         exit_code: Option<i32>,
@@ -148,6 +151,7 @@ pub enum AgentEvent {
 pub struct AgentConnection {
     tx: mpsc::UnboundedSender<ClientMsg>,
     pending_completions: Arc<Mutex<HashMap<String, oneshot::Sender<(usize, Vec<CompletionItem>)>>>>,
+    pub session_epoch: Option<String>,
     pub active_endpoint: String,
     pub initial_snapshot: HostSnapshot,
 }
@@ -245,8 +249,8 @@ impl AgentConnection {
             .await?
             .ok_or_else(|| anyhow!("Agent closed during auth"))??;
         let reply: ServerMsg = serde_json::from_str(reply_raw.to_text()?)?;
-        let initial_snapshot = match reply {
-            ServerMsg::AuthOk { snapshot, .. } => snapshot,
+        let (initial_snapshot, session_epoch) = match reply {
+            ServerMsg::AuthOk { snapshot, session_epoch, .. } => (snapshot, session_epoch),
             ServerMsg::AuthError { message } => bail!("Authentication rejected: {}", message),
             other => bail!("Unexpected auth response: {:?}", other),
         };
@@ -267,11 +271,16 @@ impl AgentConnection {
                     }
                 }
             }
+            let _ = sink.close().await;
         });
 
         tokio::spawn(async move {
             let reason = loop {
-                match stream.next().await {
+                let incoming = match timeout(Duration::from_secs(40), stream.next()).await {
+                    Ok(frame) => frame,
+                    Err(_) => break "Agent telemetry timed out".into(),
+                };
+                match incoming {
                     Some(Ok(Message::Text(txt))) => {
                         if let Ok(msg) = serde_json::from_str::<ServerMsg>(&txt) {
                             match msg {
@@ -291,15 +300,19 @@ impl AgentConnection {
                                 }
                                 ServerMsg::PtyOutput {
                                     session_id,
-                                    data_b64,
+                                    data_b64, offset, replay,
                                 } => {
                                     if let Ok(bytes) =
                                         base64::engine::general_purpose::STANDARD.decode(&data_b64)
                                     {
                                         let _ = event_tx
-                                            .send(AgentEvent::PtyOutput { session_id, bytes });
+                                            .send(AgentEvent::PtyOutput { session_id, bytes, offset, replay });
                                     }
                                 }
+                                ServerMsg::ShellUnavailable { session_id, message } => {
+                                    let _ = event_tx.send(AgentEvent::ShellUnavailable { session_id, message });
+                                }
+                                ServerMsg::AuthError { message } => break message,
                                 ServerMsg::ShellClosed {
                                     session_id,
                                     exit_code,
@@ -348,6 +361,7 @@ impl AgentConnection {
             pending_completions,
             active_endpoint,
             initial_snapshot,
+            session_epoch,
         })
     }
 
@@ -361,6 +375,7 @@ impl AgentConnection {
         rows: u16,
     ) -> Result<()> {
         self.tx.send(ClientMsg::OpenShell {
+            resumable: self.session_epoch.is_some(),
             session_id,
             shell_id,
             cwd,
@@ -368,6 +383,11 @@ impl AgentConnection {
             cols,
             rows,
         })?;
+        Ok(())
+    }
+
+    pub fn attach_shell(&self, session_id: String, after: u64) -> Result<()> {
+        self.tx.send(ClientMsg::AttachShell { session_id, after })?;
         Ok(())
     }
 

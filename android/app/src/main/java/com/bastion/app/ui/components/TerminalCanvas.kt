@@ -14,15 +14,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
+import com.bastion.app.data.SessionState
 import com.bastion.app.nativebridge.BastionNative
 import com.bastion.app.ui.theme.BastionColors
 import kotlinx.coroutines.delay
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
- * 120Hz native OLED Canvas VT100 terminal renderer.
+ * OLED canvas for the live terminal and its scrollback.
  * - Zero wrap corruption during pinch-to-zoom (debounces font change -> clean PTY resize).
  * - Uses CascadiaMono.ttf with ligatures disabled (`liga=0, clig=0`) per Brand Kit spec.
  * - Renders Brand Kit Violet400 (#9A96D6) blinking cursor with 2dp architectural corners.
@@ -31,9 +31,13 @@ import kotlin.math.roundToInt
 fun TerminalCanvas(
     termId: Long,
     renderTick: Long,
+    sessionState: SessionState,
     fontSp: Float,
     onFontSpChange: (Float) -> Unit,
     onGridResized: (cols: Int, rows: Int) -> Unit,
+    scrollOffset: Int,
+    onScroll: (Int) -> Unit,
+    onSelectLine: (scrollOffset: Int, row: Int) -> Unit,
     onTapFocus: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -41,11 +45,12 @@ fun TerminalCanvas(
     val density = LocalDensity.current
     val typeface = remember { AtlasCache.typeface(context) }
 
-    var scrollOffset by remember(termId) { mutableIntStateOf(0) }
+    val currentScroll by rememberUpdatedState(scrollOffset)
+    val updateScroll by rememberUpdatedState(onScroll)
     var cursorBlinkOn by remember { mutableStateOf(true) }
-    var lastCols by remember { mutableIntStateOf(0) }
-    var lastRows by remember { mutableIntStateOf(0) }
-    var pendingGrid by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var lastCols by remember(termId, sessionState) { mutableIntStateOf(0) }
+    var lastRows by remember(termId, sessionState) { mutableIntStateOf(0) }
+    var pendingGrid by remember(termId, sessionState) { mutableStateOf<Pair<Int, Int>?>(null) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -55,7 +60,7 @@ fun TerminalCanvas(
     }
 
     // Debounce resize by 85ms so rapid pinch-zoom or keyboard animations never flood PTY/ConPTY
-    LaunchedEffect(pendingGrid) {
+    LaunchedEffect(termId, sessionState, pendingGrid) {
         val grid = pendingGrid ?: return@LaunchedEffect
         delay(85)
         if (grid.first != lastCols || grid.second != lastRows) {
@@ -63,11 +68,6 @@ fun TerminalCanvas(
             lastRows = grid.second
             onGridResized(grid.first, grid.second)
         }
-    }
-
-    // Snap back to live bottom when new output arrives unless user intentionally scrolled up
-    LaunchedEffect(renderTick) {
-        if (scrollOffset < 0) scrollOffset = 0
     }
 
     val fgPaint = remember(typeface) {
@@ -93,24 +93,37 @@ fun TerminalCanvas(
     var liveFontSp by remember { mutableFloatStateOf(fontSp) }
     LaunchedEffect(fontSp) { liveFontSp = fontSp }
 
+    val selectLine by rememberUpdatedState(onSelectLine)
+    val tapFocus by rememberUpdatedState(onTapFocus)
     Canvas(
         modifier = modifier
             .fillMaxSize()
             .background(BastionColors.Void)
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { onTapFocus() })
+            .pointerInput(termId) {
+                detectTapGestures(
+                    onTap = { tapFocus() },
+                    onLongPress = { point ->
+                        val fm = fgPaint.fontMetrics
+                        val height = (fm.descent - fm.ascent + fm.leading).coerceAtLeast(8f)
+                        selectLine(currentScroll, ((point.y - 4f) / height).toInt().coerceAtLeast(0))
+                    }
+                )
             }
             .pointerInput(termId) {
+                var remainder = 0f
                 detectTransformGestures { _, pan, zoom, _ ->
                     if (zoom != 1f) {
                         val next = (liveFontSp * zoom).coerceIn(7.5f, 22f)
                         liveFontSp = next
                         onFontSpChange(next)
-                    } else if (kotlin.math.abs(pan.y) > 4f) {
-                        // Swipe down to read scrollback history, swipe up to return to live bottom
-                        val linesDelta = (pan.y / 28f).roundToInt()
-                        if (linesDelta != 0) {
-                            scrollOffset = max(0, scrollOffset + linesDelta)
+                    } else {
+                        val metrics = fgPaint.fontMetrics
+                        val rowHeight = (metrics.descent - metrics.ascent + metrics.leading).coerceAtLeast(8f)
+                        remainder += pan.y / rowHeight
+                        val lines = remainder.toInt()
+                        if (lines != 0) {
+                            remainder -= lines
+                            updateScroll((currentScroll + lines).coerceIn(0, holder.meta[5]))
                         }
                     }
                 }
@@ -138,7 +151,7 @@ fun TerminalCanvas(
             pendingGrid = cols to rows
         }
 
-        val need = max(cols * rows, max(1, lastCols * lastRows)) * 2
+        val need = max(96 * 36, max(cols * rows, max(1, lastCols * lastRows))) * 2
         if (holder.cap < need) {
             holder.cap = need
             holder.glyphs = CharArray(need)
@@ -162,7 +175,7 @@ fun TerminalCanvas(
         val curRow = holder.meta[3]
         val curVis = holder.meta[4] != 0
         val sbLen = holder.meta[5]
-        if (scrollOffset > sbLen) scrollOffset = sbLen
+        if (scrollOffset > sbLen) updateScroll(sbLen)
 
         val nc = drawContext.canvas.nativeCanvas
         val drawRows = minOf(sRows, rows)

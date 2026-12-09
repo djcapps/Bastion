@@ -29,3 +29,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 dirs = "6.0"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
 mdns-sd = "0.13"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_JobObjects", "Win32_Security"] }
+windows = { version = "0.57", features = ["Win32_Graphics_Dxgi", "Win32_System_Performance"] }

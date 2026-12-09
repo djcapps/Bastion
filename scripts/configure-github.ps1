@@ -1,40 +1,34 @@
 <#
 .SYNOPSIS
-    Stamp your GitHub owner/repo into docs/ (download site + 1-line installers) so
-    GitHub Pages and GitHub Releases work end-to-end with zero manual edits.
+    Set the repository name used by the download page and installers.
 .EXAMPLE
-    .\scripts\configure-github.ps1 -Repo "djcap/Bastion"
+    .\scripts\configure-github.ps1 -Repo "djcapps/Bastion"
 #>
 param(
-    [Parameter(Mandatory=$true)]
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')]
     [string]$Repo
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
-$targets = @(
-    (Join-Path $root "docs\index.html"),
-    (Join-Path $root "docs\install.ps1"),
-    (Join-Path $root "docs\install.sh")
-)
-
-foreach ($f in $targets) {
-    $raw = Get-Content -LiteralPath $f -Raw -Encoding UTF8
-    $updated = $raw -replace 'YOUR_GITHUB_USER/Bastion', $Repo
-    Set-Content -LiteralPath $f -Value $updated -Encoding UTF8 -NoNewline
-    Write-Host "Updated: $f -> $Repo"
-}
-
+$docs = Join-Path (Split-Path -Parent $PSScriptRoot) 'docs'
+$page = [IO.File]::ReadAllText((Join-Path $docs 'index.html'))
+$match = [regex]::Match($page, 'const DEFAULT_REPO = "([^"]+)"')
+if (!$match.Success) { throw 'Could not find the download page repository setting.' }
+$old = $match.Groups[1].Value
+$oldOwner, $oldName = $old.Split('/')
 $owner, $name = $Repo.Split('/')
-Write-Host ""
-Write-Host "Next steps to go live on GitHub:" -ForegroundColor White
-Write-Host "  1. git init && git branch -M main"
-Write-Host "  2. git add . && git commit -m 'Initial Bastion release'"
-Write-Host "  3. git remote add origin https://github.com/$Repo.git && git push -u origin main"
-Write-Host "  4. git tag v0.1.0-beta.1 && git push origin v0.1.0-beta.1"
-Write-Host "  5. In GitHub repo Settings -> Pages -> Source: 'GitHub Actions'"
-Write-Host ""
-Write-Host "Your live desktop download page will be:" -ForegroundColor Green
-Write-Host "  https://$owner.github.io/$name/"
-Write-Host "Your Play Store Privacy Policy URL will be:" -ForegroundColor Green
-Write-Host "  https://$owner.github.io/$name/privacy.html"
+$site = "https://$owner.github.io/$name"
+$oldSite = "https://$oldOwner.github.io/$oldName"
+foreach ($file in 'index.html', 'install.ps1', 'install.sh') {
+    $path = Join-Path $docs $file
+    $original = [IO.File]::ReadAllText($path)
+    $updated = [regex]::Replace($original, [regex]::Escape($oldSite), $site, 'IgnoreCase')
+    $updated = [regex]::Replace($updated, [regex]::Escape($old), $Repo, 'IgnoreCase')
+    if ($updated -cne $original) {
+        [IO.File]::WriteAllText($path, $updated, [Text.UTF8Encoding]::new($false))
+    }
+}
+Write-Host "Repository: $Repo"
+Write-Host "Pages URL: $site/"
+Write-Host "The Pages workflow deploys docs/ when the repository owner enables GitHub Actions as the Pages source."

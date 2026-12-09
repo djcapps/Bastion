@@ -13,16 +13,18 @@ val keystoreProps = Properties().apply {
     }
 }
 
+val ciKeystore = System.getenv("BASTION_KEYSTORE_PATH")
+
 android {
     namespace = "com.bastion.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.bastion.app"
+        applicationId = "io.github.djcapps.bastion"
         minSdk = 28
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-beta.1"
+        targetSdk = 36
+        versionCode = 2
+        versionName = "0.1.0-beta.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -30,12 +32,12 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropsFile.isFile) {
+        if (keystorePropsFile.isFile || ciKeystore != null) {
             create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+                storeFile = rootProject.file(System.getenv("BASTION_KEYSTORE_PATH") ?: keystoreProps.getProperty("storeFile"))
+                storePassword = System.getenv("BASTION_STORE_PASSWORD") ?: keystoreProps.getProperty("storePassword")
+                keyAlias = System.getenv("BASTION_KEY_ALIAS") ?: keystoreProps.getProperty("keyAlias")
+                keyPassword = System.getenv("BASTION_KEY_PASSWORD") ?: keystoreProps.getProperty("keyPassword")
             }
         }
     }
@@ -70,6 +72,8 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     val composeBom = platform("androidx.compose:compose-bom:2025.02.00")
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.15.0")

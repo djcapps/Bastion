@@ -1,18 +1,20 @@
 package com.bastion.app
 
 import android.app.ActivityManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
+import androidx.activity.SystemBarStyle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -31,14 +33,15 @@ import org.json.JSONObject
 import java.util.Locale
 import java.util.UUID
 
-private enum class ActiveScreen { DECK, TERMINAL, PAIR, HTTP_HARNESS, CHARACTERS }
+private enum class ActiveScreen { DECK, TERMINAL, PAIR, HTTP_HARNESS }
 
 class MainActivity : ComponentActivity() {
     private val deepLinkPairUri = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val systemBars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = systemBars, navigationBarStyle = systemBars)
         val store = BastionStore(applicationContext)
         deepLinkPairUri.value = intent?.dataString?.takeIf { it.startsWith("bastion://pair?") }
 
@@ -48,7 +51,10 @@ class MainActivity : ComponentActivity() {
                     context = applicationContext,
                     store = store,
                     deepLinkPairUri = deepLinkPairUri.value,
-                    onConsumeDeepLink = { deepLinkPairUri.value = null }
+                    onConsumeDeepLink = {
+                        deepLinkPairUri.value = null
+                        setIntent(Intent(intent).setData(null))
+                    }
                 )
             }
         }
@@ -71,16 +77,32 @@ private fun BastionAppRoot(
     onConsumeDeepLink: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
-    val (clientSecretHex, _) = remember { store.getOrCreateKeypair() }
-    val charRegistry = remember { CharacterRegistry(context) }
+    var unlockAttempt by remember { mutableIntStateOf(0) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var pairedState by remember { mutableStateOf<PairedState?>(null) }
+    LaunchedEffect(store, unlockAttempt) {
+        try {
+            pairedState = withContext(Dispatchers.IO) { store.loadPairedState() }
+        } catch (_: Exception) {
+            loadFailed = true
+        }
+    }
+    if (loadFailed) {
+        StorageRetryDialog("Bastion could not read the device identity and paired workstations.") {
+            loadFailed = false
+            unlockAttempt++
+        }
+    }
+    val saved = pairedState ?: return
+    val clientSecretHex = saved.secret
+    val appearance = remember { DeckAppearance(context) }
 
     var screen by remember { mutableStateOf(ActiveScreen.DECK) }
-    var characters by remember { mutableStateOf(charRegistry.loadAll()) }
-    var selectedCharId by remember { mutableStateOf(charRegistry.getSelectedId()) }
-    val activeCharacter = characters.find { it.id == selectedCharId } ?: characters.first()
-    var studioUrl by remember { mutableStateOf(charRegistry.getStudioUrl()) }
-    var hosts by remember { mutableStateOf(store.loadHosts()) }
-    var selectedHostId by remember { mutableStateOf<String?>(hosts.firstOrNull()?.id) }
+    var hosts by remember { mutableStateOf(saved.hosts) }
+    var selectedHostId by remember {
+        mutableStateOf(hosts.firstOrNull { it.id == appearance.lastHost }?.id ?: hosts.firstOrNull()?.id)
+    }
+    LaunchedEffect(selectedHostId) { appearance.lastHost = selectedHostId }
     var renderStyle by remember { mutableStateOf(store.getPreferredStyle()) }
     var magicPulse by remember { mutableStateOf(store.getMagicPulse()) }
     var termFontSp by remember { mutableFloatStateOf(store.getTermFontSp()) }
@@ -95,13 +117,22 @@ private fun BastionAppRoot(
     // Live connection & telemetry state keyed by SavedHost.id
     val connIds = remember { mutableStateMapOf<String, Long>() }
     val snapshots = remember { mutableStateMapOf<String, HostSnapshotData>() }
-    val activeEndpoints = remember { mutableStateMapOf<String, String>() }
     val connectingIds = remember { mutableStateListOf<String>() }
     val hostErrors = remember { mutableStateMapOf<String, String>() }
 
     // Multi-tab terminal state
-    val tabs = remember { mutableStateListOf<TerminalTab>() }
-    var activeTermId by remember { mutableStateOf<Long?>(null) }
+    val notebook = remember { SessionTabs(context) }
+    val tabs = remember {
+        mutableStateListOf<TerminalTab>().apply {
+            addAll(notebook.restore(hosts))
+            forEach { BastionNative.termRestore(it.termId) }
+        }
+    }
+    var activeTermId by remember {
+        mutableStateOf(tabs.find { it.termId == notebook.selected() }?.termId ?: tabs.lastOrNull()?.termId)
+    }
+    LaunchedEffect(tabs.toList(), activeTermId) { notebook.save(tabs, activeTermId) }
+    val epochs = remember { mutableMapOf<String, String>() }
     var renderTick by remember { mutableLongStateOf(0L) }
     var suggestions by remember { mutableStateOf<List<CompletionSuggestion>>(emptyList()) }
     var replaceStart by remember { mutableIntStateOf(0) }
@@ -137,8 +168,81 @@ private fun BastionAppRoot(
         BastionNative.localShellSyncHosts(arr.toString())
     }
 
+    // Retain the operation in memory so a consumed QR token is never required to retry a write.
+    val pendingHostWrites = remember { mutableStateListOf<() -> Boolean>() }
+    fun changeHosts(transform: (List<SavedHost>) -> List<SavedHost>, afterSave: () -> Unit) {
+        val write = {
+            val next = transform(hosts)
+            val success = try {
+                store.saveHosts(next)
+                true
+            } catch (_: Exception) {
+                false
+            }
+            if (success) {
+                hosts = next
+                afterSave()
+                syncLocalShellHosts()
+            }
+            success
+        }
+        if (pendingHostWrites.isNotEmpty() || !write()) pendingHostWrites.add(write)
+    }
+    if (pendingHostWrites.isNotEmpty()) {
+        StorageRetryDialog("Bastion could not save your change to paired workstations.") {
+            while (pendingHostWrites.isNotEmpty() && pendingHostWrites.first().invoke()) {
+                pendingHostWrites.removeAt(0)
+            }
+        }
+    }
+
+    fun finishPair(host: SavedHost) {
+        changeHosts({ entries -> entries.filterNot { it.id == host.id } + host }) {
+            selectedHostId = host.id
+            screen = ActiveScreen.DECK
+        }
+    }
+
+    fun hostFromUri(payload: JSONObject): SavedHost {
+        val fresh = savedHostFromPairPayload(payload)
+        val previous = hosts.find { it.certSha256.equals(fresh.certSha256, ignoreCase = true) }
+        return if (previous != null) fresh.copy(id = previous.id) else fresh
+    }
+
+    fun dismissTab(tid: Long) {
+        BastionNative.termDestroy(tid)
+        tabs.removeAll { it.termId == tid }
+        localLineBuffers.remove(tid)
+        if (activeTermId == tid) activeTermId = tabs.lastOrNull()?.termId
+        if (tabs.isEmpty() && screen == ActiveScreen.TERMINAL) screen = ActiveScreen.DECK
+    }
+
+    fun restoreHostTabs(host: SavedHost, cid: Long, epoch: String) {
+        tabs.toList().filter { it.hostId == host.id && it.state != SessionState.ENDED }.forEach { tab ->
+            val problem = when {
+                tab.epoch.isEmpty() || epoch.isEmpty() -> "This agent version cannot resume the earlier shell"
+                tab.epoch != epoch -> "Agent restarted. The earlier shell has ended."
+                else -> null
+            }
+            val idx = tabs.indexOfFirst { it.termId == tab.termId }
+            if (problem != null && tab.closePending) {
+                dismissTab(tab.termId)
+            } else if (problem != null) {
+                tabs[idx] = tab.copy(state = SessionState.ENDED, connId = -1, statusText = problem)
+            } else {
+                val sent = BastionNative.agentAttachShell(cid, tab.termId)
+                tabs[idx] = tab.copy(connId = cid,
+                    state = if (sent) SessionState.OPENING else SessionState.DETACHED,
+                    statusText = if (sent) "Reattaching to host shell" else "Transport disconnected")
+            }
+        }
+    }
+
     fun connectAgentHost(host: SavedHost, pairToken: String? = null, onDone: ((Boolean, String?) -> Unit)? = null) {
-        if (connectingIds.contains(host.id)) return
+        if (connectingIds.contains(host.id)) {
+            onDone?.invoke(false, "A connection to this workstation is in progress. Retry shortly.")
+            return
+        }
         connectingIds.add(host.id)
         hostErrors.remove(host.id)
         scope.launch {
@@ -156,8 +260,11 @@ private fun BastionAppRoot(
             val resp = runCatching { JSONObject(respRaw) }.getOrNull()
             if (resp != null && resp.optBoolean("ok", false)) {
                 val cid = resp.getLong("conn_id")
-                connIds[host.id] = cid
-                activeEndpoints[host.id] = resp.optString("active_endpoint", host.primaryEndpoint())
+                connIds.put(host.id, cid)?.takeIf { it != cid }?.let { BastionNative.agentDisconnect(it) }
+                val epoch = resp.optString("session_epoch")
+                epochs[host.id] = epoch
+                restoreHostTabs(host, cid, epoch)
+                appearance.noteSeen(host.id)
                 val snapObj = resp.optJSONObject("snapshot")
                 if (snapObj != null) {
                     snapshots[host.id] = HostSnapshotData.fromJson(snapObj)
@@ -167,6 +274,11 @@ private fun BastionAppRoot(
             } else {
                 val err = resp?.optString("error") ?: "Connection failed"
                 hostErrors[host.id] = err
+                if (err.contains("Unrecognized client key")) {
+                    tabs.indices.filter { tabs[it].hostId == host.id && tabs[it].state != SessionState.ENDED }.forEach {
+                        tabs[it] = tabs[it].copy(state = SessionState.ENDED, connId = -1, statusText = "Device access revoked. Pair again.")
+                    }
+                }
                 onDone?.invoke(false, err)
             }
         }
@@ -177,18 +289,21 @@ private fun BastionAppRoot(
     val latestHosts by rememberUpdatedState(hosts)
     LaunchedEffect(Unit) {
         syncLocalShellHosts()
-        hosts.filter { it.kind == HostKind.AGENT }.forEach { connectAgentHost(it) }
+        hosts.forEach { connectAgentHost(it) }
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 latestHosts
-                    .filter { it.kind == HostKind.AGENT && !connIds.containsKey(it.id) && !connectingIds.contains(it.id) }
+                    .filter { !connIds.containsKey(it.id) && !connectingIds.contains(it.id) }
                     .forEach { connectAgentHost(it) }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            connIds.values.toList().forEach { BastionNative.agentDisconnect(it) }
+        }
     }
 
     // Handle bastion://pair?... deep links both on cold launch AND when app is already running (onNewIntent!)
@@ -199,16 +314,11 @@ private fun BastionAppRoot(
         val parsed = runCatching { JSONObject(parsedRaw) }.getOrNull()
         if (parsed != null && parsed.optBoolean("ok", false)) {
             val p = parsed.getJSONObject("payload")
-            val newHost = savedHostFromPairPayload(p)
+            val newHost = hostFromUri(p)
             val tok = p.optString("pair_token")
             connectAgentHost(newHost, pairToken = tok) { ok, err ->
                 if (ok) {
-                    val updated = hosts.filterNot { it.name == newHost.name } + newHost
-                    hosts = updated
-                    store.saveHosts(updated)
-                    selectedHostId = newHost.id
-                    syncLocalShellHosts()
-                    screen = ActiveScreen.DECK
+                    finishPair(newHost)
                 } else {
                     pairError = err ?: "Pairing failed"
                     screen = ActiveScreen.PAIR
@@ -234,6 +344,7 @@ private fun BastionAppRoot(
                                 val hid = connIds.entries.find { it.value == cid }?.key
                                 val sObj = ev.optJSONObject("snapshot")
                                 if (hid != null && sObj != null) {
+                                    appearance.noteSeen(hid)
                                     snapshots[hid] = HostSnapshotData.fromJson(sObj)
                                     syncLocalShellHosts()
                                 }
@@ -242,6 +353,19 @@ private fun BastionAppRoot(
                                 val cid = ev.optLong("conn_id")
                                 val hid = connIds.entries.find { it.value == cid }?.key
                                 if (hid != null) {
+                                    tabs.indices.filter { tabs[it].connId == cid && tabs[it].state != SessionState.ENDED }.forEach {
+                                        val tab = tabs[it]
+                                        val revoked = ev.optString("reason").contains("revoked", ignoreCase = true)
+                                        val unsupported = tab.epoch.isEmpty()
+                                        tabs[it] = tab.copy(connId = -1,
+                                            state = if (revoked || unsupported) SessionState.ENDED else SessionState.DETACHED,
+                                            statusText = when {
+                                                revoked -> "Device access revoked. Pair again."
+                                                unsupported -> "This agent version cannot resume the earlier shell"
+                                                tab.closePending -> "Close pending reconnection"
+                                                else -> "Disconnected. Waiting to reattach"
+                                            })
+                                    }
                                     connIds.remove(hid)
                                     snapshots.remove(hid)
                                     hostErrors[hid] = ev.optString("reason", "Disconnected")
@@ -258,14 +382,33 @@ private fun BastionAppRoot(
                                     }
                                 }
                             }
-                            "shell_closed" -> {
-                                val sid = ev.optString("session_id").toLongOrNull()
-                                if (sid != null) {
-                                    BastionNative.termFeed(
-                                        sid,
-                                        "\r\n\u001B[38;2;154;159;165m[session exited]\u001B[0m\r\n".toByteArray()
-                                    )
-                                    dirty = true
+                            "shell_opened", "shell_unavailable", "shell_closed" -> {
+                                val sid = ev.optString("session_id").toLongOrNull() ?: continue
+                                val idx = tabs.indexOfFirst { it.termId == sid && it.connId == ev.optLong("conn_id") }
+                                if (idx < 0) continue
+                                val tab = tabs[idx]
+                                when (ev.optString("type")) {
+                                    "shell_opened" -> {
+                                        if (tab.closePending) {
+                                            BastionNative.agentCloseShell(tab.connId, sid)
+                                        } else {
+                                            tabs[idx] = tab.copy(state = SessionState.ATTACHED, statusText = "",
+                                                cwd = ev.optString("cwd", tab.cwd))
+                                        }
+                                    }
+                                    else -> {
+                                        if (tab.closePending) {
+                                            dismissTab(sid)
+                                        } else {
+                                            val message = when {
+                                                !ev.isNull("message") -> ev.getString("message")
+                                                !ev.isNull("exit_code") -> "Process exited (code " + ev.getInt("exit_code") + ")"
+                                                else -> "Shell closed"
+                                            }
+                                            tabs[idx] = tab.copy(state = SessionState.ENDED, statusText = message)
+                                            dirty = true
+                                        }
+                                    }
                                 }
                             }
                             "http_prompt_chunk" -> {
@@ -295,10 +438,10 @@ private fun BastionAppRoot(
     fun openLocalShellTab() {
         val tid = BastionNative.termCreate(96, 36)
         localLineBuffers[tid] = StringBuilder()
-        val banner = "\u001B[1;38;2;242;241;248mBASTION\u001B[0m \u001B[38;2;154;159;165m· local shell (type 'help')\u001B[0m\r\n" +
+        val banner = "\u001B[1;38;2;242;241;248mBASTION\u001B[0m \u001B[38;2;154;159;165m· Android diagnostics (type 'help')\u001B[0m\r\n" +
             "\u001B[1;38;2;154;150;214mbastion\u001B[0m \u001B[38;2;154;159;165m~\u001B[0m \u001B[1;38;2;103;197;135m>\u001B[0m "
         BastionNative.termFeed(tid, banner.toByteArray())
-        val tab = TerminalTab(termId = tid, title = "local", kind = SessionKind.LOCAL)
+        val tab = TerminalTab(termId = tid, title = "Phone console", kind = SessionKind.LOCAL)
         tabs.add(tab)
         activeTermId = tid
         suggestions = emptyList()
@@ -307,48 +450,6 @@ private fun BastionAppRoot(
     }
 
     fun openHostShellTab(host: SavedHost, shellId: String, command: String?, isHarness: Boolean) {
-        if (host.kind == HostKind.SSH) {
-            val tid = BastionNative.termCreate(96, 36)
-            BastionNative.termFeed(
-                tid,
-                "\u001B[38;2;154;159;165mConnecting SSH ${host.sshUser}@${host.primaryEndpoint()}:${host.port}...\u001B[0m\r\n".toByteArray()
-            )
-            val tab = TerminalTab(
-                termId = tid,
-                title = "${host.name}:ssh",
-                kind = SessionKind.SSH,
-                hostId = host.id,
-                shellId = "ssh"
-            )
-            tabs.add(tab)
-            activeTermId = tid
-            renderTick++
-            screen = ActiveScreen.TERMINAL
-            scope.launch {
-                val spec = JSONObject().apply {
-                    put("host", host.primaryEndpoint())
-                    put("port", host.port)
-                    put("username", host.sshUser)
-                    put("password", host.sshPassword)
-                    put("private_key_pem", host.sshKeyPem)
-                    put("cols", 96)
-                    put("rows", 36)
-                }.toString()
-                val raw = withContext(Dispatchers.IO) { BastionNative.sshConnect(tid, spec) }
-                val res = runCatching { JSONObject(raw) }.getOrNull()
-                if (res != null && res.optBoolean("ok", false)) {
-                    val sid = res.getLong("ssh_id")
-                    val idx = tabs.indexOfFirst { it.termId == tid }
-                    if (idx >= 0) tabs[idx] = tabs[idx].copy(sshId = sid)
-                } else {
-                    val err = res?.optString("error") ?: "SSH failed"
-                    BastionNative.termFeed(tid, "\u001B[38;2;224;108;117m$err\u001B[0m\r\n".toByteArray())
-                    renderTick++
-                }
-            }
-            return
-        }
-
         val cid = connIds[host.id]
         if (cid == null) {
             connectAgentHost(host) { ok, _ ->
@@ -368,28 +469,34 @@ private fun BastionAppRoot(
             connId = cid,
             shellId = shellId,
             cwd = cwd,
-            isHarness = isHarness
+            isHarness = isHarness,
+            state = SessionState.OPENING,
+            statusText = "Opening host shell",
+            epoch = epochs[host.id].orEmpty()
         )
         tabs.add(tab)
         activeTermId = tid
         suggestions = emptyList()
         renderTick++
         screen = ActiveScreen.TERMINAL
-        BastionNative.agentOpenShell(cid, tid, shellId, cwd, command ?: "", 96, 36)
+        notebook.save(tabs, activeTermId)
+        if (!BastionNative.agentOpenShell(cid, tid, shellId, cwd, command ?: "", 96, 36)) {
+            tabs[tabs.indexOf(tab)] = tab.copy(state = SessionState.DETACHED, statusText = "Transport disconnected")
+        }
     }
 
     fun sendBytesToTab(tab: TerminalTab, bytes: ByteArray) {
         when (tab.kind) {
             SessionKind.AGENT -> {
-                if (tab.connId > 0L) BastionNative.agentSendInput(tab.connId, tab.termId, bytes)
-            }
-            SessionKind.SSH -> {
-                if (tab.sshId > 0L) BastionNative.sshSendInput(tab.sshId, bytes)
+                val current = tabs.find { it.termId == tab.termId }
+                if (current?.state == SessionState.ATTACHED && !current.closePending) {
+                    BastionNative.agentSendInput(current.connId, current.termId, bytes)
+                }
             }
             SessionKind.LOCAL -> {
                 val buf = localLineBuffers.getOrPut(tab.termId) { StringBuilder() }
-                for (b in bytes) {
-                    when (b.toInt()) {
+                for (point in bytes.toString(Charsets.UTF_8).codePoints().toArray()) {
+                    when (point) {
                         0x0D, 0x0A -> {
                             BastionNative.termFeed(tab.termId, "\r\n".toByteArray())
                             val cmd = buf.toString()
@@ -400,7 +507,7 @@ private fun BastionAppRoot(
                         }
                         0x7F, 0x08 -> {
                             if (buf.isNotEmpty()) {
-                                buf.deleteCharAt(buf.length - 1)
+                                buf.delete(buf.offsetByCodePoints(buf.length, -1), buf.length)
                                 BastionNative.termFeed(tab.termId, "\u0008 \u0008".toByteArray())
                             }
                         }
@@ -412,10 +519,10 @@ private fun BastionAppRoot(
                             )
                         }
                         else -> {
-                            if (b.toInt() in 32..126) {
-                                val ch = b.toInt().toChar()
-                                buf.append(ch)
-                                BastionNative.termFeed(tab.termId, byteArrayOf(b))
+                            if (!Character.isISOControl(point)) {
+                                val text = String(Character.toChars(point))
+                                buf.append(text)
+                                BastionNative.termFeed(tab.termId, text.toByteArray(Charsets.UTF_8))
                             }
                         }
                     }
@@ -435,13 +542,13 @@ private fun BastionAppRoot(
                 suggestions = parseCompletions(obj.optJSONArray("items"))
             }
             SessionKind.AGENT -> {
-                if (tab.connId <= 0L) return
+                if (tab.connId <= 0L || tab.state != SessionState.ATTACHED || tab.closePending) return
                 // Extract active command text after the shell prompt (`>`, `$`, `#`)
                 val rawLine = BastionNative.termCurrentLine(tab.termId)
                 val cmdLine = extractCommandAfterPrompt(rawLine)
                 if (cmdLine.isBlank()) {
                     // Send raw Tab if prompt is empty
-                    BastionNative.agentSendInput(tab.connId, tab.termId, byteArrayOf('\t'.code.toByte()))
+                    sendBytesToTab(tab, byteArrayOf('\t'.code.toByte()))
                     return
                 }
                 scope.launch {
@@ -455,12 +562,9 @@ private fun BastionAppRoot(
                         suggestions = parsed
                     } else {
                         // Fall back to native shell Tab if no structured candidates returned
-                        BastionNative.agentSendInput(tab.connId, tab.termId, byteArrayOf('\t'.code.toByte()))
+                        sendBytesToTab(tab, byteArrayOf('\t'.code.toByte()))
                     }
                 }
-            }
-            SessionKind.SSH -> {
-                if (tab.sshId > 0L) BastionNative.sshSendInput(tab.sshId, byteArrayOf('\t'.code.toByte()))
             }
         }
     }
@@ -484,27 +588,26 @@ private fun BastionAppRoot(
                 val cmdLine = extractCommandAfterPrompt(rawLine)
                 val erase = (cmdLine.length - replaceStart).coerceAtLeast(0)
                 val payload = ByteArray(erase) { 0x08 } + item.insertText.toByteArray(Charsets.UTF_8)
-                BastionNative.agentSendInput(tab.connId, tab.termId, payload)
-                suggestions = emptyList()
-            }
-            SessionKind.SSH -> {
-                BastionNative.sshSendInput(tab.sshId, item.insertText.toByteArray(Charsets.UTF_8))
+                sendBytesToTab(tab, payload)
                 suggestions = emptyList()
             }
         }
     }
 
+    val hostTabs = tabs.filter { it.hostId == selectedHostId && it.kind == SessionKind.AGENT && it.state != SessionState.ENDED && !it.closePending }
+    val resumeTab = hostTabs.find { it.termId == activeTermId } ?: hostTabs.lastOrNull()
     when (screen) {
         ActiveScreen.DECK -> DeckScreen(
             hosts = hosts,
             selectedHostId = selectedHostId,
             snapshots = snapshots,
-            activeEndpoints = activeEndpoints,
+            connectedIds = connIds.keys.toSet(),
             connectingHostIds = connectingIds.toSet(),
             hostErrors = hostErrors,
-            activeCharacter = activeCharacter,
+            appearance = appearance,
             renderStyle = renderStyle,
-            magicPulse = magicPulse,
+            animate = magicPulse,
+            resumeAvailable = resumeTab != null,
             activeTabCount = tabs.size,
             phoneMemSummary = phoneMemSummary,
             phoneStorageSummary = phoneStorageSummary,
@@ -513,17 +616,16 @@ private fun BastionAppRoot(
                 renderStyle = if (renderStyle == RenderStyle.BRAILLE) RenderStyle.HYBRID else RenderStyle.BRAILLE
                 store.setPreferredStyle(renderStyle)
             },
-            onTogglePulse = {
+            onToggleMotion = {
                 magicPulse = !magicPulse
                 store.setMagicPulse(magicPulse)
-            },
-            onOpenCharacters = {
-                characters = charRegistry.loadAll()
-                screen = ActiveScreen.CHARACTERS
             },
             onOpenPair = {
                 pairError = null
                 screen = ActiveScreen.PAIR
+            },
+            onResume = {
+                resumeTab?.let { activeTermId = it.termId; screen = ActiveScreen.TERMINAL }
             },
             onOpenTerminalTab = { screen = ActiveScreen.TERMINAL },
             onLaunchLocalShell = { openLocalShellTab() },
@@ -538,24 +640,31 @@ private fun BastionAppRoot(
                 screen = ActiveScreen.HTTP_HARNESS
             },
             onWakeHost = { h ->
-                scope.launch(Dispatchers.IO) {
-                    h.macs.forEach { BastionNative.sendWol(it) }
+                scope.launch {
+                    val sent = withContext(Dispatchers.IO) {
+                        h.macs.map { runCatching { JSONObject(BastionNative.sendWol(it)).optBoolean("ok") }.getOrDefault(false) }.any { it }
+                    }
+                    val message = if (sent) "Wake packet sent to " + h.name else "Could not send wake packet."
+                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
                 }
             },
             onDeleteHost = { h ->
-                connIds.remove(h.id)?.let { cid -> BastionNative.agentDisconnect(cid) }
-                val updated = hosts.filterNot { it.id == h.id }
-                hosts = updated
-                store.saveHosts(updated)
-                snapshots.remove(h.id)
-                hostErrors.remove(h.id)
-                if (selectedHostId == h.id) selectedHostId = updated.firstOrNull()?.id
-                syncLocalShellHosts()
+                changeHosts({ entries -> entries.filterNot { it.id == h.id } }) {
+                    tabs.filter { it.hostId == h.id }.forEach { tab ->
+                        if (tab.connId > 0) BastionNative.agentCloseShell(tab.connId, tab.termId)
+                        dismissTab(tab.termId)
+                    }
+                    connIds.remove(h.id)?.let { cid -> BastionNative.agentDisconnect(cid) }
+                    snapshots.remove(h.id)
+                    hostErrors.remove(h.id)
+                    if (selectedHostId == h.id) selectedHostId = hosts.firstOrNull()?.id
+                }
             }
         )
 
         ActiveScreen.TERMINAL -> TerminalScreen(
             tabs = tabs,
+            snapshots = snapshots,
             activeTermId = activeTermId,
             renderTick = renderTick,
             fontSp = termFontSp,
@@ -567,19 +676,18 @@ private fun BastionAppRoot(
                 suggestions = emptyList()
             },
             onCloseTab = { tid ->
-                val closing = tabs.find { it.termId == tid }
-                if (closing != null) {
-                    when (closing.kind) {
-                        SessionKind.AGENT -> if (closing.connId > 0L) BastionNative.agentCloseShell(closing.connId, closing.termId)
-                        SessionKind.SSH -> if (closing.sshId > 0L) BastionNative.sshClose(closing.sshId)
-                        SessionKind.LOCAL -> Unit
+                val idx = tabs.indexOfFirst { it.termId == tid }
+                if (idx >= 0) {
+                    val tab = tabs[idx]
+                    if (tab.kind == SessionKind.LOCAL || tab.state == SessionState.ENDED || tab.epoch.isEmpty()) {
+                        if (tab.kind == SessionKind.AGENT && tab.connId > 0) BastionNative.agentCloseShell(tab.connId, tid)
+                        dismissTab(tid)
+                    } else {
+                        tabs[idx] = tab.copy(closePending = true, state = SessionState.DETACHED,
+                            statusText = if (tab.connId > 0) "Closing shell" else "Close pending reconnection")
+                        if (tab.connId > 0) BastionNative.agentCloseShell(tab.connId, tid)
                     }
-                    BastionNative.termDestroy(closing.termId)
                 }
-                tabs.removeAll { it.termId == tid }
-                localLineBuffers.remove(tid)
-                if (activeTermId == tid) activeTermId = tabs.lastOrNull()?.termId
-                if (tabs.isEmpty()) screen = ActiveScreen.DECK
             },
             onNewLocalTab = { openLocalShellTab() },
             onBackToDeck = { screen = ActiveScreen.DECK },
@@ -591,7 +699,6 @@ private fun BastionAppRoot(
                 when (tab.kind) {
                     SessionKind.LOCAL -> BastionNative.termResize(tab.termId, cols, rows)
                     SessionKind.AGENT -> BastionNative.agentResizePty(tab.connId, tab.termId, cols, rows)
-                    SessionKind.SSH -> if (tab.sshId > 0L) BastionNative.sshResize(tab.sshId, tab.termId, cols, rows)
                 }
                 renderTick++
             },
@@ -615,21 +722,6 @@ private fun BastionAppRoot(
             onRunHistory = { tab, cmd ->
                 sendBytesToTab(tab, cmd.toByteArray(Charsets.UTF_8))
             },
-            onPasteClipboard = { tab ->
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                val clip = cm?.primaryClip?.takeIf { it.itemCount > 0 }
-                    ?.getItemAt(0)?.coerceToText(context)?.toString()
-                if (!clip.isNullOrEmpty()) {
-                    sendBytesToTab(tab, clip.replace("\r\n", "\r").replace("\n", "\r").toByteArray(Charsets.UTF_8))
-                }
-            },
-            onCopyViewport = { tab ->
-                val visible = BastionNative.termVisibleText(tab.termId)
-                if (visible.isNotEmpty()) {
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("Bastion terminal", visible))
-                }
-            },
             onSendPromptLine = { tab, line ->
                 history = store.pushHistory(line)
                 sendBytesToTab(tab, (line + "\r").toByteArray(Charsets.UTF_8))
@@ -647,31 +739,18 @@ private fun BastionAppRoot(
                     return@PairScreen
                 }
                 val p = parsed.getJSONObject("payload")
-                val newHost = savedHostFromPairPayload(p)
+                val newHost = hostFromUri(p)
                 val tok = p.optString("pair_token")
                 pairBusy = true
                 pairError = null
                 connectAgentHost(newHost, pairToken = tok) { ok, err ->
                     pairBusy = false
                     if (ok) {
-                        val updated = hosts.filterNot { it.name == newHost.name } + newHost
-                        hosts = updated
-                        store.saveHosts(updated)
-                        selectedHostId = newHost.id
-                        syncLocalShellHosts()
-                        screen = ActiveScreen.DECK
+                        finishPair(newHost)
                     } else {
                         pairError = err ?: "Pairing failed"
                     }
                 }
-            },
-            onAddSshHost = { h ->
-                val updated = hosts + h
-                hosts = updated
-                store.saveHosts(updated)
-                selectedHostId = h.id
-                syncLocalShellHosts()
-                screen = ActiveScreen.DECK
             },
             onClose = { screen = ActiveScreen.DECK }
         )
@@ -702,38 +781,18 @@ private fun BastionAppRoot(
             }
         }
 
-        ActiveScreen.CHARACTERS -> CharactersScreen(
-            characters = characters,
-            selectedChar = activeCharacter,
-            renderStyle = renderStyle,
-            magicPulse = magicPulse,
-            initialStudioUrl = studioUrl,
-            registry = charRegistry,
-            onSelectChar = { entry ->
-                selectedCharId = entry.id
-                charRegistry.setSelectedId(entry.id)
-            },
-            onDeleteChar = { entry ->
-                charRegistry.deleteCustomCharacter(entry.id)
-                characters = charRegistry.loadAll()
-                selectedCharId = charRegistry.getSelectedId()
-            },
-            onCharacterInstalled = { entry ->
-                characters = charRegistry.loadAll()
-                selectedCharId = entry.id
-                charRegistry.setSelectedId(entry.id)
-            },
-            onSaveStudioUrl = { url ->
-                studioUrl = url
-                charRegistry.setStudioUrl(url)
-            },
-            onToggleStyle = {
-                renderStyle = if (renderStyle == RenderStyle.BRAILLE) RenderStyle.HYBRID else RenderStyle.BRAILLE
-                store.setPreferredStyle(renderStyle)
-            },
-            onClose = { screen = ActiveScreen.DECK }
-        )
+
     }
+}
+
+@Composable
+private fun StorageRetryDialog(message: String, onRetry: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Secure storage unavailable") },
+        text = { Text("$message Unlock your device and retry.") },
+        confirmButton = { TextButton(onClick = onRetry) { Text("Retry") } }
+    )
 }
 
 private fun savedHostFromPairPayload(p: JSONObject): SavedHost {
@@ -744,7 +803,6 @@ private fun savedHostFromPairPayload(p: JSONObject): SavedHost {
     return SavedHost(
         id = UUID.randomUUID().toString(),
         name = p.getString("host_name"),
-        kind = HostKind.AGENT,
         lanIp = p.optString("lan_ip").takeIf { it.isNotBlank() && it != "null" },
         tailscaleIp = p.optString("tailscale_ip").takeIf { it.isNotBlank() && it != "null" },
         port = p.optInt("port", 9842),
@@ -789,12 +847,12 @@ private fun readPhoneMem(context: Context): String {
     am.getMemoryInfo(mi)
     val totalGb = mi.totalMem / (1024.0 * 1024.0 * 1024.0)
     val usedGb = (mi.totalMem - mi.availMem) / (1024.0 * 1024.0 * 1024.0)
-    return String.format(Locale.US, "%.1f / %.1f GB", usedGb, totalGb)
+    return String.format(Locale.US, "%.1f / %.1f GiB", usedGb, totalGb)
 }
 
 private fun readPhoneStorage(): String {
     val stat = StatFs(Environment.getDataDirectory().path)
     val totalGb = stat.totalBytes / (1024.0 * 1024.0 * 1024.0)
     val usedGb = (stat.totalBytes - stat.availableBytes) / (1024.0 * 1024.0 * 1024.0)
-    return String.format(Locale.US, "%.0f / %.0f GB", usedGb, totalGb)
+    return String.format(Locale.US, "%.0f / %.0f GiB", usedGb, totalGb)
 }

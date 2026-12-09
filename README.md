@@ -1,250 +1,55 @@
-<div align="center">
-  <img src="docs/media/banner.png" alt="Bastion banner" width="760" />
+# Bastion
 
-  <h1>Bastion</h1>
+Check a workstation’s disk space or GPU memory from an Android phone, then open a shell on that same host.
 
-  <p>
-    A fast Android terminal, workstation telemetry deck, and zero-config QR host agent for homelabs.<br />
-    Native Kotlin + Rust core. Direct TLS 1.3 over LAN and Tailscale. No cloud relay, no accounts, no phone-side AI bloat.
-  </p>
+**[Install Android app](#install-android)** · **[Download host agent](https://github.com/djcapps/Bastion/releases)**
 
-  <p>
-    <a href="https://djcapps.github.io/bastion/"><img src="https://img.shields.io/badge/Download_Agent-Windows_%7C_macOS_%7C_Linux-F2F4F8?style=for-the-badge&labelColor=0B0C0E" alt="Download Agent" /></a>
-    <a href="https://github.com/djcapps/bastion/releases"><img src="https://img.shields.io/github/v/release/djcapps/bastion?style=for-the-badge&label=Release&color=67C587&labelColor=0B0C0E" alt="Latest Release" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-78808C?style=for-the-badge&labelColor=0B0C0E" alt="License" /></a>
-  </p>
+<p>
+  <img src="docs/media/phone-host.png" alt="Live storage on the paired demo workstation" width="235" />
+  <img src="docs/media/phone-shell.png" alt="Checking disk space from the workstation shell" width="235" />
+  <img src="docs/media/phone-showcase.png" alt="Dark Crusader in Showcase mode on the phone" width="235" />
+</p>
 
-  <p>
-    <a href="https://djcapps.github.io/bastion/">Download Page</a> &middot;
-    <a href="#quick-start">Quick Start</a> &middot;
-    <a href="#screenshots">Screenshots</a> &middot;
-    <a href="#what-goes-into-the-qr-code">QR Auto-Detection</a> &middot;
-    <a href="#architecture">Architecture</a> &middot;
-    <a href="https://djcapps.github.io/bastion/privacy.html">Privacy</a>
-  </p>
-</div>
+The screenshots show a 360 dp Android phone emulator paired with a disposable demo host.
 
----
+## Install Android
 
-<div align="center">
-  <table>
-    <tr>
-      <td align="center" width="33%">
-        <img src="docs/media/deck-oled.png" alt="Bastion OLED command deck on Galaxy Z Fold 8" width="260" /><br />
-        <sub><b>OLED Command Deck</b><br />Live CPU, RAM, multi-GPU, disks, and shells</sub>
-      </td>
-      <td align="center" width="33%">
-        <img src="docs/media/terminal-live.png" alt="Live VT100 terminal with floating completion and macro bar" width="260" /><br />
-        <sub><b>120Hz Native Terminal</b><br />Remote tab-complete, macros, clipboard, history</sub>
-      </td>
-      <td align="center" width="33%">
-        <img src="docs/media/phone-local-deck.png" alt="Local phone deck with Braille renderer" width="260" /><br />
-        <sub><b>Local Mode &amp; Foldable Layout</b><br />Built-in Rust shell + Wake-on-LAN</sub>
-      </td>
-    </tr>
-  </table>
-</div>
+Open **Assets** on the beta release and download `bastion-android.apk` to your phone. Check the file against `SHA256SUMS.txt`, then open the APK. Android may ask you to allow installation from your browser or file manager. Bastion supports Android 9 and later on arm64 and x86_64. [Bastion releases](https://github.com/djcapps/Bastion/releases)
 
-### Live 120 FPS ASCII &amp; Braille Mascots
+The public beta.1 release contains desktop agents only. Until the next release is published, use the signed APK supplied with the local beta or build the app below.
 
-Rendered natively from Rust (`DKB2` 2x4 Braille and `DKH2` Hybrid Shaded Gothic ASCII) directly onto an Android OLED canvas with touch-drag rotation and zero frame drops.
+**Already testing beta.1?** The new application ID is `io.github.djcapps.bastion`. Install it alongside the old app. Open the new Bastion, tap **Pair workstation**, and scan a fresh code from each host. Each install has its own device identity and tabs. Keep the original install available until you have verified the new pairings.
 
-<div align="center">
-  <table>
-    <tr>
-      <td align="center">
-        <img src="docs/media/dark-crusader.gif" alt="Dark Crusader spinning ASCII turntable" height="220" /><br />
-        <sub><b>Dark Crusader</b></sub>
-      </td>
-      <td align="center">
-        <img src="docs/media/eclipse-templar.gif" alt="Eclipse Templar spinning ASCII turntable" height="220" /><br />
-        <sub><b>Eclipse Templar</b></sub>
-      </td>
-      <td align="center">
-        <img src="docs/media/necro-knight.gif" alt="Necro Knight spinning ASCII turntable" height="220" /><br />
-        <sub><b>Necro Knight</b></sub>
-      </td>
-    </tr>
-  </table>
-</div>
+## Pair a workstation
 
----
+1. Download the host agent for your OS and CPU. Extract the archive on Linux or macOS, then run `./bastion-agent`. On Windows, launch `bastion-agent-windows-x64.exe`. [Host downloads](https://github.com/djcapps/Bastion/releases)
+2. The agent opens its pairing page at `http://127.0.0.1:9845`. In Bastion, choose **Pair workstation**, then scan the QR code or paste the pairing URI. The phone needs a reachable LAN or VPN route to the agent, normally on port 9842.
+3. Select the workstation to read its live telemetry. Tap **Open shell** to work there. A paired shell runs with the account that started the agent. For another machine, run `ssh user@host` in that shell to use the workstation’s installed OpenSSH client, prompts and known hosts.
 
-## Why Bastion
+The **Local console** runs a restricted interpreter on Android. Type `help` for the available diagnostics, including DNS, TCP reachability and Wake-on-LAN.
 
-Most mobile SSH apps make simple homelab tasks annoying. You end up typing raw IPs on a phone keyboard, managing private keys by hand, fighting broken line wrapping on pinch-zoom, and switching profiles every time you walk off Wi-Fi onto cellular + Tailscale.
+## Working from the deck
 
-Bastion splits the job cleanly into two native Rust-backed pieces:
+- Read storage, CPU, memory and individual GPUs. Available sensors depend on the host and driver. Pairing inventory remains visible offline.
+- Open an installed shell or detected CLI tool. With a compatible agent, **Resume session** returns to the running process after a transport disconnect. Agent restarts and session expiry end that continuity.
+- Use **Compact** for a small mark, **Showcase** for Dark Crusader, or **Off** for the space. Settings include Braille, Hybrid Shaded ASCII, motion controls and local text art import.
 
-1. **`bastion-agent`** runs as a single ~8 MB binary on your Windows, macOS, or Linux machine. Double-click it (or run a one-liner), and it scans your hardware, GPUs, shells, local AI servers, and CLI coding harnesses, then opens a local QR code in your browser.
-2. **Bastion Android** scans that one QR code, locks your host's TLS 1.3 fingerprint with a hardware-backed Android Keystore Ed25519 key, and automatically races LAN and Tailscale endpoints so leaving home Wi-Fi for 5G stays connected.
+## Build
 
----
+The Android client uses Kotlin, Jetpack Compose and the Rust JNI library. The host agent runs a POSIX PTY or Windows ConPTY. Pairing pins the host certificate and authenticates the phone using an Ed25519 identity. The Android Keystore protects the saved pairing data.
 
-## Screenshots
-
-### Desktop QR Pairing Portal (`127.0.0.1:9845`) &amp; Public Download Page
-
-<div align="center">
-  <table>
-    <tr>
-      <td align="center" width="50%">
-        <img src="docs/media/desktop-qr-portal.png" alt="Desktop Black Glass QR pairing dashboard" width="440" /><br />
-        <sub><b>Desktop Pairing Portal</b>: auto-detected hardware, GPUs, local AI, live scan status, 1-click Start on Boot</sub>
-      </td>
-      <td align="center" width="50%">
-        <img src="docs/media/download-page.png" alt="Bastion GitHub Pages download site" width="440" /><br />
-        <sub><b>Web Download Page</b>: auto-detects Windows / macOS / Linux with 1-click download and copyable installers</sub>
-      </td>
-    </tr>
-  </table>
-</div>
-
----
-
-## Quick Start
-
-### 1. Link your desktop or homelab server (15 seconds)
-
-Open **[djcapps.github.io/bastion](https://djcapps.github.io/bastion/)** on the machine you want to control and download the single binary for your OS, or run the one-line installer:
-
-**Windows (PowerShell)**
-```powershell
-irm https://djcapps.github.io/bastion/install.ps1 | iex
-```
-
-**macOS &amp; Linux**
 ```sh
-curl -fsSL https://djcapps.github.io/bastion/install.sh | sh
-```
-
-Or just download `bastion-agent-windows-x64.exe` from [Releases](https://github.com/djcapps/bastion/releases) and double-click it. It starts on port `9842` and opens your local pairing page at `http://127.0.0.1:9845`.
-
-### 2. Scan from Bastion Android
-
-1. Open **Bastion** on Android.
-2. Tap **`+ Add host`** -> **`Scan QR code`**.
-3. Point your camera at the QR code on your desktop screen.
-4. Click **`Install & Start on Boot`** in the desktop dashboard so the agent runs quietly on every login.
-
-Need to hit a plain Linux box, router, or NAS without installing an agent? Switch to the **`Standard SSH`** tab in `+ Add host` for built-in `russh` password/key fallback.
-
----
-
-## What Goes Into the QR Code
-
-When `bastion-agent` starts, it runs a fast (< 250 ms) local scan and packs the host's identity, network routes, hardware, and local AI capabilities into a compact `bastion://pair?...` URI (under 420 bytes so phone cameras lock on immediately):
-
-| Field | Key | What `bastion-agent` Auto-Detects |
-| :--- | :--- | :--- |
-| **Pinned Identity** | `fp`, `tok` | Self-signed TLS 1.3 cert SHA-256 fingerprint + 60-minute one-time pairing token |
-| **Dual Network** | `lan`, `ts`, `port` | Local LAN IPv4 + Tailscale `100.x` IP (raced in parallel by the phone) |
-| **Wake-on-LAN** | `mac` | Physical NIC MAC addresses for 1-tap WOL from the Deck |
-| **Hardware** | `cpu`, `ram`, `gpu` | CPU model &amp; threads, total RAM, NVIDIA GPUs (`nvidia-smi`) + Windows/macOS AMD/Intel/Apple GPU fallback |
-| **Shells** | `sh` | PowerShell 7 (`pwsh`), Windows PowerShell, CMD, WSL2, Zsh, Bash |
-| **Local AI &amp; Harnesses** | `ai` | CLI agents (`Codex`, `Claude`, `OpenCode`, `Hermes`, `Antigravity`, `Gemini`, `Aider`, `Goose`) + live local HTTP servers (`Ollama :11434`, `LM Studio :1234`, `vLLM :8000`, `llama.cpp :8080`, `ComfyUI :8188`, `Open WebUI :3000`) |
-| **Runtimes** | `rt` | `docker`, `podman`, `kubectl`, `proxmox`, `tailscale`, local NUT `ups` |
-
-Bastion Android stores this snapshot right on the paired host card, so even when a workstation is asleep you can see its hardware, GPUs, and installed AI tools right above the `Wake` button.
-
----
-
-## Features
-
-- **Pure `#000000` Black Glass UI**: built for OLED cover screens and unfolded foldables (side-by-side 46/54 split on Z Fold inner screens, stacked on phones).
-- **Native 120Hz Rust VT100 Terminal**: full xterm-256 and truecolor parser (`vte`) rendered directly to Android Canvas with debounced pinch-to-zoom PTY resizing and raw IME input (no predictive text bugs or swallowed characters).
-- **3-Layer Mobile Completion Bar**: live remote shell completion (`TabExpansion2` on PowerShell, paths on CMD/bash), 1-tap editable macros, recent command history, clipboard `COPY`/`PASTE`, extra keys (`ESC`, `TAB`, `CTRL`, `ALT`, `^C`, arrows), and a compact CLI prompt composer (`y` / `n` / `Send`).
-- **Live Telemetry &amp; Local AI Passthrough**: real-time CPU, RAM, multi-GPU utilization/thermals/VRAM/watts, disks, NUT UPS status, 1-tap CLI harness launch, and direct streaming to host Ollama/OpenAI-compatible endpoints without running any AI models on the phone.
-- **Play-Store-Safe Local Shell**: built-in Rust local shell (`ssh`, `wake`, `ping`, `http`, `lab`, pipes) works completely offline.
-
----
-
-## Architecture
-
-```mermaid
-flowchart LR
-    subgraph Phone["Bastion Android (Kotlin + Jetpack Compose)"]
-        UI["Black Glass Deck & 120Hz Canvas"]
-        Term["VT100 Terminal + 3-Layer Bar"]
-        Core["libbastion_core.so (Rust JNI: arm64-v8a + x86_64)"]
-        UI --> Core
-        Term --> Core
-    end
-
-    subgraph Desktop["Host Machine (Windows / macOS / Linux)"]
-        Portal["Loopback QR Portal (127.0.0.1:9845)"]
-        Agent["bastion-agent (wss://0.0.0.0:9842 + mDNS)"]
-        Detect["Hardware / GPU / Shells / Local AI Scanner"]
-        PTY["ConPTY / POSIX PTY + TabExpansion2"]
-        Portal --> Agent
-        Agent --> Detect
-        Agent --> PTY
-    end
-
-    subgraph Fallback["Stock Servers / Routers"]
-        SSH["Standard OpenSSH (Port 22)"]
-    end
-
-    Core <-->|"Pinned TLS 1.3 + Ed25519 (LAN / Tailscale race)"| Agent
-    Core <-->|"russh Fallback"| SSH
-```
-
-### Repository Layout
-
-| Path | Description |
-| :--- | :--- |
-| `crates/bastion-proto/` | Shared wire protocol, v2 QR URI codec, telemetry and harness schemas |
-| `crates/bastion-core/` | Rust JNI core (`libbastion_core.so`): VT100 engine, TLS/Ed25519 client, `russh`, WOL, local shell, `DKB2`/`DKH2` renderer |
-| `crates/bastion-agent/` | Single-binary desktop agent: ConPTY/PTY, hardware + local AI detector, loopback QR portal, Windows/macOS/Linux service installer |
-| `android/` | Native Kotlin + Jetpack Compose Android app (Hardware Keystore crypto, CameraX/MLKit QR scanner, R8 release signing) |
-| `docs/` | GitHub Pages download site (`index.html`), HTTPS privacy policy (`privacy.html`), 1-line installers (`install.ps1`, `install.sh`), and media |
-| `studio/` | Optional self-hosted Character Studio baker (`DKB2`/`DKH2`) + `import_ascii.py` CLI for custom ASCII art |
-| `scripts/` | Build and local installer helper scripts |
-
----
-
-## Security
-
-- **No cloud relay and no accounts**: traffic travels strictly between your phone and your machines over LAN or your own VPN (Tailscale / WireGuard).
-- **Certificate pinning + Ed25519**: the QR code pins the host's TLS 1.3 certificate SHA-256 fingerprint. Your phone generates its own Ed25519 keypair sealed inside hardware-backed Android Keystore (AES-256-GCM) and excluded from Android cloud backups (`allowBackup="false"`).
-- **Loopback-only desktop dashboard**: `http://127.0.0.1:9845` refuses non-local binds and requires a per-session CSRF token on every `POST` action (`regen-qr`, `install-service`, `revoke`).
-- **One-time pairing tokens**: tokens expire after 60 minutes, and you can revoke any phone in one click from the desktop portal or `bastion-agent status`.
-
----
-
-## Building From Source
-
-### Host Agent (Windows, macOS, Linux)
-
-```bash
 cargo test --workspace
-cargo build -p bastion-agent --release
+cargo build --locked -p bastion-agent --release
 ```
 
-Run `./target/release/bastion-agent` (or double-click `bastion-agent.exe` on Windows) to start the service and open the QR pairing portal.
-
-### Android App (Debug &amp; Signed Release AAB)
-
-Requires Rust (`aarch64-linux-android` + `x86_64-linux-android`), `cargo-ndk`, JDK 21, and Android SDK 35 + NDK 27:
+For Android, install JDK 21, Android SDK 36, Build Tools 35.0.0, NDK 27.2.12479018, Rust with the `aarch64-linux-android` and `x86_64-linux-android` targets, and `cargo-ndk`. In PowerShell run:
 
 ```powershell
-# Fast debug APK (arm64-v8a + x86_64)
 .\scripts\build-android.ps1
-
-# Signed Play Store AAB + Release APK (requires android/keystore.properties)
 .\scripts\build-android.ps1 -Release
 ```
 
-### Importing Custom ASCII / Braille Art
+The first command produces a debug APK. The second uses the existing `android/keystore.properties` signing configuration and produces the signed APK and AAB under `android/app/build/outputs/`. CI uses `BASTION_KEYSTORE_BASE64`, `BASTION_STORE_PASSWORD`, `BASTION_KEY_ALIAS` and `BASTION_KEY_PASSWORD` repository secrets to build a draft release with the platform agents and checksums.
 
-Drop any `.txt`, `.ans`, or folder of rotation frames into `studio/import_ascii.py` to compile straight into Bastion's native atlas format:
-
-```powershell
-python studio/import_ascii.py --id my_knight --name "My Knight" --input characters/custom/ --magic umbral_violet --sync-android
-```
-
----
-
-## License
-
-MIT License. See [LICENSE](LICENSE).
+The [architecture notes](SPEC.md) describe the components. Original character sources and the offline conversion tools live under `characters/` and `studio/`. [Privacy policy](play-store/PRIVACY_POLICY.md) · [MIT license](LICENSE)

@@ -17,6 +17,8 @@ import android.view.inputmethod.InputMethodManager
  *   - ALWAYS deletes exactly ONE character per Backspace (never an entire word!)
  */
 class TerminalInputView(context: Context) : View(context) {
+    var onPasteText: ((String) -> Unit)? = null
+    var onPasteClipboard: (() -> Unit)? = null
     var onCommitText: ((String) -> Unit)? = null
     var onBackspace: (() -> Unit)? = null
     var onEnter: (() -> Unit)? = null
@@ -50,6 +52,14 @@ class TerminalInputView(context: Context) : View(context) {
             override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
 
             override fun getSelectedText(flags: Int): CharSequence? = null
+
+            override fun performContextMenuAction(id: Int): Boolean {
+                if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
+                    onPasteClipboard?.invoke()
+                    return true
+                }
+                return super.performContextMenuAction(id)
+            }
 
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
                 val s = text?.toString() ?: ""
@@ -97,6 +107,10 @@ class TerminalInputView(context: Context) : View(context) {
 
     private fun emitString(s: String) {
         if (s.isEmpty()) return
+        if (s.length > 1) {
+            onPasteText?.invoke(s)
+            return
+        }
         for (ch in s) {
             when (ch) {
                 '\n', '\r' -> onEnter?.invoke()
@@ -108,6 +122,10 @@ class TerminalInputView(context: Context) : View(context) {
     }
 
     private fun handleKeyDown(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_V && event.isCtrlPressed && event.isShiftPressed) {
+            onPasteClipboard?.invoke()
+            return true
+        }
         return when (event.keyCode) {
             KeyEvent.KEYCODE_DEL -> {
                 onBackspace?.invoke()

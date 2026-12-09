@@ -1,4 +1,5 @@
 mod complete;
+mod gpu;
 mod config;
 mod portal;
 mod pty;
@@ -24,6 +25,9 @@ use tokio_tungstenite::tungstenite::Message;
     about = "Bastion zero-config host agent — double-click or run with no arguments to launch & pair via QR"
 )]
 struct Cli {
+    /// Use a separate agent identity and pairing store.
+    #[arg(long, global = true)]
+    data_dir: Option<std::path::PathBuf>,
     #[command(subcommand)]
     cmd: Option<Cmd>,
 }
@@ -176,7 +180,15 @@ async fn run_serve(
     }
 
     // Start local loopback-only Black Glass pairing dashboard (127.0.0.1:<portal_port>)
-    let actual_portal = portal::start_portal(identity.clone(), port, portal_port).await.ok();
+    let sessions = Arc::new(pty::PtyManager::default());
+    let sweeper = sessions.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            sweeper.reap();
+        }
+    });
+    let actual_portal = portal::start_portal(identity.clone(), port, portal_port, sessions.clone()).await.ok();
     if let Some(pp) = actual_portal {
         let url = format!("http://127.0.0.1:{}", pp);
         println!("Pairing UI:  {}", url);
@@ -200,8 +212,9 @@ async fn run_serve(
     loop {
         let (tcp, peer) = listener.accept().await?;
         let acc = acceptor.clone();
+        let sessions = sessions.clone();
         tokio::spawn(async move {
-            if let Err(e) = handle_connection(tcp, acc).await {
+            if let Err(e) = handle_connection(tcp, acc, sessions).await {
                 eprintln!("[{}] session ended: {}", peer, e);
             }
         });
@@ -211,6 +224,9 @@ async fn run_serve(
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
+    if let Some(dir) = cli.data_dir {
+        std::env::set_var("BASTION_DATA_DIR", dir);
+    }
     let identity = Arc::new(config::load_or_create_identity()?);
 
     match cli.cmd {
@@ -241,10 +257,10 @@ async fn main() -> Result<()> {
                 snap.tailscale_ip.as_deref().unwrap_or("—")
             );
             for (i, g) in snap.gpus.iter().enumerate() {
-                println!(
-                    "GPU {}:      {}  {}%  {}C  {}/{}MB  {:.0}W",
-                    i + 1, g.name, g.util_pct, g.temp_c, g.vram_used_mb, g.vram_total_mb, g.power_w
-                );
+                let load = if g.load_unavailable { "—".to_string() } else { format!("{}%", g.util_pct) };
+                let used = if g.vram_used_unavailable { "—".to_string() } else { g.vram_used_mb.to_string() };
+                let memory = if g.vram_total_mb > 0 { format!("{used}/{} MiB", g.vram_total_mb) } else { "unavailable".to_string() };
+                println!("GPU {}:      {}  load {}  VRAM {}", i + 1, g.name, load, memory);
             }
             let sh_list: Vec<_> = snap.shells.iter().map(|s| s.label.as_str()).collect();
             let hr_list: Vec<_> = snap.harnesses.iter().map(|h| h.label.as_str()).collect();
@@ -290,7 +306,7 @@ fn advertise_mdns(host_name: &str, port: u16, fp: &str) -> Option<mdns_sd::Servi
     Some(mdns)
 }
 
-async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor) -> Result<()> {
+async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor, pty_mgr: Arc<pty::PtyManager>) -> Result<()> {
     let tls_stream = acceptor.accept(tcp).await?;
     let ws = tokio_tungstenite::accept_async(tls_stream).await?;
     let (mut sink, mut stream) = ws.split();
@@ -312,6 +328,7 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor) -> Result<()> 
         return Ok(());
     };
     let auth_msg: ClientMsg = serde_json::from_str(&auth_raw)?;
+    let mut revoke_rx = pty_mgr.revoked.subscribe();
     let auth_result: std::result::Result<String, String> = match auth_msg {
         ClientMsg::PairRequest {
             device_name,
@@ -342,11 +359,11 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor) -> Result<()> 
                 store.clients.retain(|c| !c.pubkey_hex.eq_ignore_ascii_case(&client_pubkey_hex));
                 store.clients.push(config::AuthorizedClient {
                     device_name: device_name.clone(),
-                    pubkey_hex: client_pubkey_hex,
+                    pubkey_hex: client_pubkey_hex.clone(),
                     paired_at_unix: now,
                 });
-                let _ = config::save_store(&store);
-                Ok(device_name)
+                config::save_store(&store)?;
+                Ok(client_pubkey_hex.to_ascii_lowercase())
             }
         }
         ClientMsg::AuthResponse {
@@ -360,7 +377,7 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor) -> Result<()> 
                 .find(|c| c.pubkey_hex.eq_ignore_ascii_case(&client_pubkey_hex))
             {
                 if config::verify_ed25519_sig(&client_pubkey_hex, &nonce_hex, &signature_hex) {
-                    Ok(client.device_name.clone())
+                    Ok(client.pubkey_hex.to_ascii_lowercase())
                 } else {
                     Err("Invalid Ed25519 signature.".into())
                 }
@@ -371,7 +388,7 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor) -> Result<()> 
         _ => Err("Expected PairRequest or AuthResponse".into()),
     };
 
-    match auth_result {
+    let owner = match auth_result {
         Err(reason) => {
             let err = ServerMsg::AuthError { message: reason };
             let _ = sink
@@ -379,23 +396,28 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor) -> Result<()> 
                 .await;
             return Ok(());
         }
-        Ok(_device_name) => {
+        Ok(owner) => {
             let snap = telemetry::collect_snapshot().await;
             let ok = ServerMsg::AuthOk {
                 host_name: snap.host_name.clone(),
                 snapshot: snap,
+                session_epoch: Some(pty_mgr.epoch.clone()),
             };
             sink.send(Message::Text(serde_json::to_string(&ok)?.into()))
                 .await?;
+            owner
         }
-    }
+    };
 
     // 3. Multiplexed session loop (PTY, telemetry refresh, tab-completion, host HTTP AI stream)
-    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<ServerMsg>();
+    let (queue, mut out_rx) = mpsc::channel::<ServerMsg>(128);
+    let (stop, mut stopped) = tokio::sync::watch::channel(false);
+    let out_tx = pty::Transport::new(owner.clone(), queue, stop.clone());
     let writer_task = tokio::spawn(async move {
         while let Some(msg) = out_rx.recv().await {
             if let Ok(txt) = serde_json::to_string(&msg) {
                 if sink.send(Message::Text(txt.into())).await.is_err() {
+                    stop.send_replace(true);
                     break;
                 }
             }
@@ -416,9 +438,24 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor) -> Result<()> 
         }
     });
 
-    let pty_mgr = Arc::new(pty::PtyManager::default());
-
-    while let Some(Ok(frame)) = stream.next().await {
+    loop {
+        let frame = tokio::select! {
+            biased;
+            _ = stopped.changed() => break,
+            revoked = revoke_rx.recv() => {
+                match revoked {
+                    Ok(key) if key != owner => continue,
+                    _ => {
+                        let _ = out_tx.send(ServerMsg::AuthError { message: "Device access revoked. Pair again.".into() });
+                        break;
+                    }
+                }
+            }
+            incoming = stream.next() => match incoming {
+                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                Some(Ok(frame)) => frame,
+            }
+        };
         let Message::Text(txt) = frame else {
             continue;
         };
@@ -426,54 +463,32 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor) -> Result<()> 
             continue;
         };
         match msg {
-            ClientMsg::OpenShell {
-                session_id,
-                shell_id,
-                cwd,
-                command,
-                cols,
-                rows,
-            } => {
-                match pty_mgr.open_shell(
-                    session_id.clone(),
-                    shell_id,
-                    cwd,
-                    command,
-                    cols,
-                    rows,
-                    out_tx.clone(),
-                ) {
-                    Ok((shell_label, resolved_cwd)) => {
-                        let _ = out_tx.send(ServerMsg::ShellOpened {
-                            session_id,
-                            shell_label,
-                            cwd: resolved_cwd,
-                        });
-                    }
-                    Err(e) => {
-                        let _ = out_tx.send(ServerMsg::Error {
-                            message: format!("Failed to open shell: {}", e),
-                        });
-                    }
+            ClientMsg::OpenShell { session_id, resumable, shell_id, cwd, command, cols, rows } => {
+                if let Err(e) = pty_mgr.open_shell(&out_tx, session_id.clone(), resumable, shell_id, cwd, command, cols, rows) {
+                    let _ = out_tx.send(ServerMsg::ShellUnavailable { session_id, message: e.to_string() });
                 }
             }
-            ClientMsg::PtyInput {
-                session_id,
-                data_b64,
-            } => {
+            ClientMsg::AttachShell { session_id, after } => {
+                if let Err(e) = pty_mgr.attach(&out_tx, &session_id, after) {
+                    let _ = out_tx.send(ServerMsg::ShellUnavailable { session_id, message: e.to_string() });
+                }
+            }
+            ClientMsg::PtyInput { session_id, data_b64 } => {
                 if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&data_b64) {
-                    let _ = pty_mgr.write_input(&session_id, &bytes);
+                    let mgr = pty_mgr.clone();
+                    let transport = out_tx.clone();
+                    let id = session_id.clone();
+                    let result = tokio::task::spawn_blocking(move || mgr.write_input(&transport, &id, &bytes)).await?;
+                    if let Err(e) = result {
+                        let _ = out_tx.send(ServerMsg::ShellUnavailable { session_id, message: e.to_string() });
+                    }
                 }
             }
-            ClientMsg::PtyResize {
-                session_id,
-                cols,
-                rows,
-            } => {
-                let _ = pty_mgr.resize(&session_id, cols, rows);
+            ClientMsg::PtyResize { session_id, cols, rows } => {
+                let _ = pty_mgr.resize(&out_tx, &session_id, cols, rows);
             }
             ClientMsg::CloseShell { session_id } => {
-                pty_mgr.close(&session_id);
+                pty_mgr.close(&out_tx, &session_id);
             }
             ClientMsg::CompleteRequest {
                 request_id,
@@ -518,8 +533,14 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor) -> Result<()> 
         }
     }
 
+    pty_mgr.detach(&out_tx);
     telemetry_task.abort();
-    writer_task.abort();
+    drop(out_tx);
+    // Flush a revocation message if possible, without waiting on a dead peer.
+    let mut writer = writer_task;
+    if tokio::time::timeout(std::time::Duration::from_millis(200), &mut writer).await.is_err() {
+        writer.abort();
+    }
     Ok(())
 }
 
@@ -529,7 +550,7 @@ async fn stream_host_http_prompt(
     harness_id: String,
     model: String,
     prompt: String,
-    tx: mpsc::UnboundedSender<ServerMsg>,
+    tx: pty::Transport,
 ) {
     let snap = telemetry::collect_snapshot().await;
     let Some(harness) = snap

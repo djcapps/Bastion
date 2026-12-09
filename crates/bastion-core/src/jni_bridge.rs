@@ -1,7 +1,6 @@
 use crate::atlas::Atlas;
 use crate::client::{generate_ed25519_keypair, AgentConnectSpec, AgentConnection, AgentEvent};
 use crate::local_shell::{HostEntry, LocalShell};
-use crate::ssh_client::{SshAuth, SshConnectSpec, SshSession};
 use crate::vt::VtTerminal;
 use crate::wol::send_wol;
 use bastion_proto::PairUriPayload;
@@ -35,9 +34,10 @@ struct BridgeState {
     next_id: i64,
     atlases: HashMap<i64, Atlas>,
     terminals: HashMap<i64, VtTerminal>,
+    // Terminal byte cursor and current transport. Reset together with the terminal grid.
+    remote_cursors: HashMap<i64, (i64, u64)>,
     local_shell: LocalShell,
     agents: HashMap<i64, Arc<AgentConnection>>,
-    ssh_sessions: HashMap<i64, SshSession>,
     /// Queue of JSON UI events drained smoothly by Compose UI loop.
     events: VecDeque<String>,
 }
@@ -160,9 +160,21 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_termCreat
     rows: jint,
 ) -> jlong {
     let mut st = state().lock().unwrap();
-    let id = st.alloc_id();
+    let id = loop {
+        let candidate = (rand::random::<u64>() >> 1) as i64;
+        if candidate > 0 && !st.terminals.contains_key(&candidate) { break candidate; }
+    };
     st.terminals.insert(id, VtTerminal::new(cols as usize, rows as usize));
     id
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_termRestore(
+    _env: JNIEnv, _class: JClass, term_id: jlong,
+) {
+    // An Activity recreation can reuse a live grid. A process restart rebuilds
+    // from the retained tail on the agent, requesting byte offset zero.
+    state().lock().unwrap().terminals.entry(term_id).or_insert_with(|| VtTerminal::new(96, 36));
 }
 
 #[no_mangle]
@@ -210,6 +222,16 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_termSnaps
     let Some(vt) = st.terminals.get(&term_id) else {
         return JNI_FALSE;
     };
+    // Compose may have measured a new grid before the PTY's debounced resize completed.
+    // JNI throws on an undersized region; skip that frame until the buffers match.
+    let cells = (vt.cols() * vt.rows()) as i32;
+    if env.get_array_length(&out_glyphs).unwrap_or(0) < cells
+        || env.get_array_length(&out_fg).unwrap_or(0) < cells
+        || env.get_array_length(&out_bg).unwrap_or(0) < cells
+        || env.get_array_length(&out_meta).unwrap_or(0) < 6
+    {
+        return JNI_FALSE;
+    }
     let snap = vt.snapshot(scroll_offset.max(0) as usize);
     let fg_i32: Vec<i32> = snap.fg.iter().map(|&c| c as i32).collect();
     let bg_i32: Vec<i32> = snap.bg.iter().map(|&c| c as i32).collect();
@@ -252,34 +274,26 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_termCurre
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_termVisibleText(
+pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_termCopyLines(
     mut env: JNIEnv,
     _class: JClass,
     term_id: jlong,
+    scroll_offset: jint,
 ) -> jstring {
     let st = state().lock().unwrap();
-    let text = st
-        .terminals
-        .get(&term_id)
-        .map(|vt| {
-            let snap = vt.snapshot(0);
-            let mut lines = Vec::with_capacity(snap.rows);
-            for r in 0..snap.rows {
-                let start = r * snap.cols;
-                let end = (start + snap.cols).min(snap.glyphs.len());
-                let row: String = snap.glyphs[start..end]
-                    .iter()
-                    .map(|&u| char::from_u32(u as u32).unwrap_or(' '))
-                    .collect();
-                lines.push(row.trim_end().to_string());
-            }
-            while lines.last().is_some_and(|l| l.is_empty()) {
-                lines.pop();
-            }
-            lines.join("\n")
-        })
-        .unwrap_or_default();
-    ret_str(&mut env, &text)
+    let Some(vt) = st.terminals.get(&term_id) else { return ret_str(&mut env, "{}"); };
+    let (lines, start) = vt.copy_lines(scroll_offset.max(0) as usize);
+    ret_str(&mut env, &serde_json::json!({ "lines": lines, "first": start, "rows": vt.rows() }).to_string())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_termBracketedPaste(
+    _env: JNIEnv,
+    _class: JClass,
+    term_id: jlong,
+) -> jboolean {
+    let st = state().lock().unwrap();
+    if st.terminals.get(&term_id).is_some_and(VtTerminal::bracketed_paste) { JNI_TRUE } else { JNI_FALSE }
 }
 
 #[no_mangle]
@@ -290,6 +304,7 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_termDestr
 ) {
     let mut st = state().lock().unwrap();
     st.terminals.remove(&term_id);
+    st.remote_cursors.remove(&term_id);
 }
 
 // =========================================================================
@@ -435,6 +450,7 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentConn
         Ok(conn) => {
             let active_ep = conn.active_endpoint.clone();
             let snap = conn.initial_snapshot.clone();
+            let epoch = conn.session_epoch.clone().unwrap_or_default();
             let conn_id = {
                 let mut st = state().lock().unwrap();
                 let id = st.alloc_id();
@@ -471,27 +487,37 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentConn
                             .to_string();
                             st.push_event(j);
                         }
-                        AgentEvent::PtyOutput { session_id, bytes } => {
-                            if let Ok(tid) = session_id.parse::<i64>() {
-                                let outbound = if let Some(vt) = st.terminals.get_mut(&tid) {
-                                    vt.feed(&bytes);
-                                    vt.take_outbound()
-                                } else {
-                                    Vec::new()
-                                };
-                                if !outbound.is_empty() {
+                        AgentEvent::PtyOutput { session_id, bytes, offset, replay } => {
+                            let Ok(tid) = session_id.parse::<i64>() else { continue };
+                            let Some((bound, next)) = st.remote_cursors.get_mut(&tid) else { continue };
+                            if *bound != conn_id { continue; }
+                            let start = offset.unwrap_or(*next);
+                            let end = start + bytes.len() as u64;
+                            if end <= *next { continue; }
+                            let gap = start > *next;
+                            let skip = next.saturating_sub(start) as usize;
+                            *next = end;
+                            if let Some(vt) = st.terminals.get_mut(&tid) {
+                                if gap {
+                                    vt.feed(b"\x1bc[Earlier output exceeded agent history]\r\n");
+                                }
+                                vt.feed(&bytes[skip..]);
+                                let outbound = vt.take_outbound();
+                                if !replay && !outbound.is_empty() {
                                     if let Some(agent) = st.agents.get(&conn_id) {
-                                        let _ = agent.send_pty_input(session_id.clone(), &outbound);
+                                        let _ = agent.send_pty_input(session_id, &outbound);
                                     }
                                 }
                             }
-                            let j = serde_json::json!({
-                                "type": "pty_dirty",
-                                "conn_id": conn_id,
-                                "session_id": session_id,
-                            })
-                            .to_string();
-                            st.push_event(j);
+                            if st.events.back().map(String::as_str) != Some(r#"{"type":"pty_dirty"}"#) {
+                                st.push_event(r#"{"type":"pty_dirty"}"#.to_owned());
+                            }
+                        }
+                        AgentEvent::ShellUnavailable { session_id, message } => {
+                            st.push_event(serde_json::json!({
+                                "type": "shell_unavailable", "conn_id": conn_id, "session_id": session_id,
+                                "message": message,
+                            }).to_string());
                         }
                         AgentEvent::ShellClosed {
                             session_id,
@@ -542,6 +568,7 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentConn
                 "ok": true,
                 "conn_id": conn_id,
                 "active_endpoint": active_ep,
+                "session_epoch": epoch,
                 "snapshot": snap,
             })
             .to_string();
@@ -573,7 +600,8 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentOpen
     let sid = get_str(&mut env, &shell_id);
     let cwd_s = get_str(&mut env, &cwd);
     let cmd_s = get_str(&mut env, &command);
-    let st = state().lock().unwrap();
+    let mut st = state().lock().unwrap();
+    st.remote_cursors.insert(term_id, (conn_id, 0));
     let Some(agent) = st.agents.get(&conn_id) else {
         return JNI_FALSE;
     };
@@ -588,6 +616,20 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentOpen
         )
         .is_ok();
     if ok { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentAttachShell(
+    _env: JNIEnv, _class: JClass, conn_id: jlong, term_id: jlong,
+) -> jboolean {
+    let mut st = state().lock().unwrap();
+    let cursor = st.remote_cursors.entry(term_id).or_insert((conn_id, 0));
+    cursor.0 = conn_id;
+    let after = cursor.1;
+    match st.agents.get(&conn_id) {
+        Some(agent) if agent.attach_shell(term_id.to_string(), after).is_ok() => JNI_TRUE,
+        _ => JNI_FALSE,
+    }
 }
 
 #[no_mangle]
@@ -715,136 +757,7 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentDisc
 }
 
 // =========================================================================
-// 5. STANDARD SSH FALLBACK (FOR STOCK LINUX / NAS / ROUTER SERVERS)
-// =========================================================================
-
-#[no_mangle]
-pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_sshConnect(
-    mut env: JNIEnv,
-    _class: JClass,
-    term_id: jlong,
-    spec_json: JString,
-) -> jstring {
-    let raw = get_str(&mut env, &spec_json);
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return ret_str(&mut env, r#"{"ok":false,"error":"Invalid SSH spec"}"#);
-    };
-    let auth = if let Some(pem) = v["private_key_pem"].as_str().filter(|s| !s.is_empty()) {
-        SshAuth::PrivateKeyPem {
-            pem: pem.into(),
-            passphrase: v["passphrase"].as_str().filter(|s| !s.is_empty()).map(Into::into),
-        }
-    } else {
-        SshAuth::Password(v["password"].as_str().unwrap_or("").into())
-    };
-    let spec = SshConnectSpec {
-        host: v["host"].as_str().unwrap_or("").into(),
-        port: v["port"].as_u64().unwrap_or(22) as u16,
-        username: v["username"].as_str().unwrap_or("").into(),
-        auth,
-        expected_host_key: v["host_key_sha256"].as_str().filter(|s| !s.is_empty()).map(Into::into),
-        cols: v["cols"].as_u64().unwrap_or(100) as u32,
-        rows: v["rows"].as_u64().unwrap_or(40) as u32,
-    };
-
-    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
-    let (closed_tx, mut closed_rx) = mpsc::unbounded_channel::<String>();
-    match rt().block_on(SshSession::connect(spec, out_tx, closed_tx)) {
-        Ok(sess) => {
-            let ssh_id = {
-                let mut st = state().lock().unwrap();
-                let id = st.alloc_id();
-                st.ssh_sessions.insert(id, sess);
-                id
-            };
-            rt().spawn(async move {
-                loop {
-                    tokio::select! {
-                        Some(bytes) = out_rx.recv() => {
-                            let mut st = state().lock().unwrap();
-                            if let Some(vt) = st.terminals.get_mut(&term_id) {
-                                vt.feed(&bytes);
-                            }
-                            let j = serde_json::json!({
-                                "type": "pty_dirty",
-                                "ssh_id": ssh_id,
-                                "session_id": term_id.to_string(),
-                            }).to_string();
-                            st.push_event(j);
-                        }
-                        Some(reason) = closed_rx.recv() => {
-                            let mut st = state().lock().unwrap();
-                            st.ssh_sessions.remove(&ssh_id);
-                            let j = serde_json::json!({
-                                "type": "shell_closed",
-                                "ssh_id": ssh_id,
-                                "session_id": term_id.to_string(),
-                                "reason": reason,
-                            }).to_string();
-                            st.push_event(j);
-                            break;
-                        }
-                        else => break,
-                    }
-                }
-            });
-            let out = serde_json::json!({ "ok": true, "ssh_id": ssh_id }).to_string();
-            ret_str(&mut env, &out)
-        }
-        Err(e) => {
-            let out = serde_json::json!({ "ok": false, "error": e.to_string() }).to_string();
-            ret_str(&mut env, &out)
-        }
-    }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_sshSendInput(
-    env: JNIEnv,
-    _class: JClass,
-    ssh_id: jlong,
-    data: JByteArray,
-) -> jboolean {
-    let Ok(bytes) = env.convert_byte_array(data) else {
-        return JNI_FALSE;
-    };
-    let st = state().lock().unwrap();
-    let Some(s) = st.ssh_sessions.get(&ssh_id) else {
-        return JNI_FALSE;
-    };
-    if s.send_input(bytes).is_ok() { JNI_TRUE } else { JNI_FALSE }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_sshResize(
-    _env: JNIEnv,
-    _class: JClass,
-    ssh_id: jlong,
-    term_id: jlong,
-    cols: jint,
-    rows: jint,
-) {
-    let mut st = state().lock().unwrap();
-    if let Some(vt) = st.terminals.get_mut(&term_id) {
-        vt.resize(cols as usize, rows as usize);
-    }
-    if let Some(s) = st.ssh_sessions.get(&ssh_id) {
-        let _ = s.resize(cols as u32, rows as u32);
-    }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_sshClose(
-    _env: JNIEnv,
-    _class: JClass,
-    ssh_id: jlong,
-) {
-    let mut st = state().lock().unwrap();
-    st.ssh_sessions.remove(&ssh_id);
-}
-
-// =========================================================================
-// 6. EVENT QUEUE DRAIN (POLL-FREE BATCHED FOR COMPOSE)
+// 5. EVENT QUEUE DRAIN (POLL-FREE BATCHED FOR COMPOSE)
 // =========================================================================
 
 #[no_mangle]

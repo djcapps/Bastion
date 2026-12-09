@@ -10,7 +10,8 @@ $ErrorActionPreference = 'Stop'
 
 $repo = if ($env:BASTION_REPO) { $env:BASTION_REPO } else { "djcapps/bastion" }
 $asset = "bastion-agent-windows-x64.exe"
-$url = "https://github.com/$repo/releases/latest/download/$asset"
+$releasePath = if ($env:BASTION_TAG) { "download/$env:BASTION_TAG" } else { "latest/download" }
+$url = "https://github.com/$repo/releases/$releasePath/$asset"
 
 $dstDir = Join-Path $env:LOCALAPPDATA "Programs\Bastion"
 New-Item -ItemType Directory -Force -Path $dstDir | Out-Null

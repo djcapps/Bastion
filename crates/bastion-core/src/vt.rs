@@ -49,7 +49,7 @@ impl Default for Cell {
     }
 }
 
-/// Flat packed snapshot for zero-GC 120Hz Android Canvas rendering.
+/// Flat terminal snapshot consumed by the Android canvas.
 pub struct TerminalSnapshot {
     pub cols: usize,
     pub rows: usize,
@@ -77,6 +77,7 @@ struct ScreenState {
     saved_cursor: (usize, usize),
     wrap_pending: bool,
     autowrap: bool,
+    bracketed_paste: bool,
     cursor_visible: bool,
     scroll_top: usize,
     scroll_bottom: usize,
@@ -105,6 +106,7 @@ impl ScreenState {
             saved_cursor: (0, 0),
             wrap_pending: false,
             autowrap: true,
+            bracketed_paste: false,
             cursor_visible: true,
             scroll_top: 0,
             scroll_bottom: rows - 1,
@@ -592,6 +594,7 @@ impl Perform for ScreenState {
                     match slice.first().copied().unwrap_or(0) {
                         7 => self.autowrap = true,
                         25 => self.cursor_visible = true,
+                        2004 => self.bracketed_paste = true,
                         1049 | 1047 | 47 => self.enter_alt_screen(),
                         _ => {}
                     }
@@ -602,6 +605,7 @@ impl Perform for ScreenState {
                     match slice.first().copied().unwrap_or(0) {
                         7 => self.autowrap = false,
                         25 => self.cursor_visible = false,
+                        2004 => self.bracketed_paste = false,
                         1049 | 1047 | 47 => self.leave_alt_screen(),
                         _ => {}
                     }
@@ -668,6 +672,20 @@ impl VtTerminal {
             .to_string()
     }
 
+    pub fn bracketed_paste(&self) -> bool {
+        self.state.bracketed_paste
+    }
+
+    /// Freeze text once on selection, so scrolling output cannot move the user's endpoints.
+    pub fn copy_lines(&self, scroll_offset: usize) -> (Vec<String>, usize) {
+        let state = &self.state;
+        let history_len = if state.alt_grid.is_none() { state.scrollback.len() } else { 0 };
+        let lines = state.scrollback.iter().take(history_len).chain(state.grid.iter())
+            .map(|row| row.iter().map(|cell| cell.ch).collect::<String>().trim_end_matches(' ').to_owned())
+            .collect();
+        (lines, history_len.saturating_sub(scroll_offset))
+    }
+
     /// Render a flat snapshot (with optional scrollback offset: 0 = live bottom).
     pub fn snapshot(&self, scroll_offset: usize) -> TerminalSnapshot {
         let cols = self.state.cols;
@@ -730,6 +748,24 @@ impl VtTerminal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copy_includes_scrollback_and_tracks_bracketed_paste() {
+        let mut vt = VtTerminal::new(16, 4);
+        vt.feed("first\r\nsecond\r\nthird\r\nfourth\r\nfifth".as_bytes());
+        let (lines, start) = vt.copy_lines(1);
+        assert_eq!(lines, ["first", "second", "third", "fourth", "fifth"]);
+        assert_eq!(start, 0);
+        assert_eq!(vt.copy_lines(0).1, 1);
+        assert!(!vt.bracketed_paste());
+        vt.feed(b"\x1b[?2004h\x1b[?1049hALT");
+        assert!(vt.bracketed_paste());
+        assert_eq!(vt.copy_lines(99), (vec!["ALT".into(), "".into(), "".into(), "".into()], 0));
+        vt.feed(b"\x1b[?1049l\x1b[?2004l");
+        assert!(!vt.bracketed_paste());
+        vt.feed(b"\x1b[?2004h\x1bc");
+        assert!(!vt.bracketed_paste());
+    }
 
     #[test]
     fn vt_truecolor_and_alt_screen() {
