@@ -111,6 +111,16 @@ async def exercise(binary, directory):
 
     try:
         await wait_ready()
+        # A scheduled start during a manual session must leave the displayed QR usable.
+        existing_store = store.read_bytes()
+        duplicate = start_agent()
+        try:
+            assert duplicate.wait(timeout=10) == 0, "duplicate start failed"
+        finally:
+            if duplicate.poll() is None:
+                duplicate.kill()
+                duplicate.wait()
+        assert store.read_bytes() == existing_store, "duplicate start changed pairing data"
         sid, control = secrets.token_hex(16), secrets.token_hex(16)
         value = secrets.token_hex(8)
         ws = await login(first, True)

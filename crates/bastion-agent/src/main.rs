@@ -162,18 +162,17 @@ async fn run_serve(
     open_qr: bool,
     open_browser: bool,
 ) -> Result<()> {
-    // If another bastion-agent instance is already serving on `port`, refresh the QR token
-    // and open its existing local pairing dashboard cleanly instead of crashing on bind!
-    if is_port_listening(port).await {
-        config::generate_pair_token(3600)?;
-        if is_port_listening(portal_port).await {
-            let url = format!("http://127.0.0.1:{}", portal_port);
-            println!("bastion-agent is already running on port {}. Opening {}", port, url);
-            if open_browser {
-                open_target(&url);
-            }
-            return Ok(());
+    if is_port_listening(port).await && is_port_listening(portal_port).await {
+        // A scheduled start can overlap a manually launched agent. Keep its current QR usable.
+        if pair || open_qr {
+            config::generate_pair_token(3600)?;
         }
+        let url = format!("http://127.0.0.1:{portal_port}");
+        println!("bastion-agent is already running on port {port}. Pairing UI: {url}");
+        if open_browser {
+            open_target(&url);
+        }
+        return Ok(());
     }
 
     let store = config::load_store()?;

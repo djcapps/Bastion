@@ -23,7 +23,7 @@ android {
         applicationId = "io.github.djcapps.bastion"
         minSdk = 28
         targetSdk = 36
-        versionCode = 5
+        versionCode = 7
         versionName = "1.1.0"
 
         ndk {

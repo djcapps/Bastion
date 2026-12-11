@@ -12,7 +12,7 @@ use bastion_proto::PairUriPayload;
 use qrcode::{render::svg, QrCode};
 use rand::RngCore;
 use std::sync::Arc;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
 pub struct PortalCtx {
@@ -123,13 +123,40 @@ pub fn build_pair_payload_and_svg(
     (payload, uri, svg_str, remaining)
 }
 
-async fn handle_http(mut stream: TcpStream, ctx: Arc<PortalCtx>) -> anyhow::Result<()> {
-    let mut buf = vec![0u8; 16384];
-    let n = stream.read(&mut buf).await?;
-    if n == 0 {
-        return Ok(());
+async fn read_http_request(stream: impl AsyncRead + Unpin) -> anyhow::Result<Vec<u8>> {
+    const LIMIT: usize = 16 * 1024;
+    let mut reader = BufReader::new(stream.take(LIMIT as u64));
+    let mut request = Vec::new();
+    let mut content_length = None;
+    loop {
+        let start = request.len();
+        let read = reader.read_until(b'\n', &mut request).await?;
+        anyhow::ensure!(read != 0, "Incomplete portal request headers");
+        let line = &request[start..];
+        if line == b"\r\n" {
+            break;
+        }
+        let header = String::from_utf8_lossy(line);
+        if let Some((name, value)) = header.split_once(':') {
+            anyhow::ensure!(!name.eq_ignore_ascii_case("Transfer-Encoding"), "Unsupported portal transfer encoding");
+            if name.eq_ignore_ascii_case("Content-Length") {
+                let length = value.trim().parse::<usize>()?;
+                anyhow::ensure!(content_length.is_none_or(|prior| prior == length), "Conflicting portal content lengths");
+                content_length = Some(length);
+            }
+        }
     }
-    let req = String::from_utf8_lossy(&buf[..n]);
+    let body_start = request.len();
+    let length = content_length.unwrap_or(0);
+    anyhow::ensure!(length <= LIMIT - body_start, "Portal request exceeds 16 KiB");
+    request.resize(body_start + length, 0);
+    reader.read_exact(&mut request[body_start..]).await?;
+    Ok(request)
+}
+
+async fn handle_http(mut stream: TcpStream, ctx: Arc<PortalCtx>) -> anyhow::Result<()> {
+    let buf = read_http_request(&mut stream).await?;
+    let req = String::from_utf8_lossy(&buf);
     let mut lines = req.lines();
     let first = lines.next().unwrap_or("");
     let mut parts = first.split_whitespace();
@@ -148,7 +175,7 @@ async fn handle_http(mut stream: TcpStream, ctx: Arc<PortalCtx>) -> anyhow::Resu
             }
         }
     }
-    let body_str = req.split("\r\n\r\n").nth(1).unwrap_or("").trim();
+    let body_str = req.split_once("\r\n\r\n").map(|(_, body)| body.trim()).unwrap_or("");
 
     if method == "POST" && req_csrf != ctx.csrf_token {
         send_response(&mut stream, "403 Forbidden", "application/json", r#"{"ok":false,"error":"Invalid CSRF token"}"#).await?;
@@ -540,3 +567,25 @@ setInterval(poll, 1800);
 </body>
 </html>
 "##;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn reads_a_segmented_post_without_waiting_for_the_browser_to_close() {
+        let body = r#"{"pubkey_hex":"fixture"}"#;
+        let request = format!(
+            "POST /api/revoke HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let (mut browser, server) = tokio::io::duplex(7);
+        let (written, received) = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            tokio::join!(browser.write_all(request.as_bytes()), read_http_request(server))
+        })
+        .await
+        .expect("a complete request must not require EOF");
+        written.unwrap();
+        assert_eq!(received.unwrap(), request.as_bytes());
+    }
+}

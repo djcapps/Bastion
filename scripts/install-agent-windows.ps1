@@ -27,35 +27,33 @@ Get-Process -Name "bastion-agent" -ErrorAction SilentlyContinue | Stop-Process -
 Start-Sleep -Milliseconds 300
 Copy-Item $src $dst -Force
 
-$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-if ($userPath -notlike "*$dstDir*") {
-    [Environment]::SetEnvironmentVariable("Path", "$userPath;$dstDir", "User")
-    $env:PATH = "$dstDir;$env:PATH"
-}
-
-# Best-effort Windows Firewall allow rule for LAN/Tailscale TCP port
-$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
-    [Security.Principal.WindowsBuiltInRole]::Administrator
-)
-if ($isAdmin) {
-    $rule = Get-NetFirewallRule -DisplayName "Bastion Host Agent" -ErrorAction SilentlyContinue
-    if (-not $rule) {
-        New-NetFirewallRule -DisplayName "Bastion Host Agent" -Direction Inbound -Action Allow `
-            -Protocol TCP -LocalPort $Port -Profile Private,Domain | Out-Null
-        Write-Host "Firewall:   Allowed TCP/$Port on Private & Domain profiles"
-    }
-} else {
-    Write-Host "Firewall:   Tip (run once as Admin if LAN blocked):"
-    Write-Host "            New-NetFirewallRule -DisplayName 'Bastion Host Agent' -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port -Profile Private"
-}
-
 if ($AutoStart) {
-    $taskName = "BastionHostAgent"
-    $action = New-ScheduledTaskAction -Execute $dst -Argument "serve --port $Port"
-    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
-    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-    Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
-    Write-Host "AutoStart:  Registered logon task '$taskName'"
+    & $dst install --port $Port
+    if ($LASTEXITCODE -ne 0) { throw "bastion-agent install failed" }
+} else {
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    if ($userPath -notlike "*$dstDir*") {
+        [Environment]::SetEnvironmentVariable("Path", "$userPath;$dstDir", "User")
+    }
+
+    # A manual installation still needs the same inbound port as the background service.
+    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+        [Security.Principal.WindowsBuiltInRole]::Administrator
+    )
+    if ($isAdmin) {
+        $rule = Get-NetFirewallRule -DisplayName "Bastion Host Agent" -ErrorAction SilentlyContinue
+        if (-not $rule) {
+            New-NetFirewallRule -DisplayName "Bastion Host Agent" -Direction Inbound -Action Allow `
+                -Protocol TCP -LocalPort $Port -Profile Private,Domain | Out-Null
+            Write-Host "Firewall:   Allowed TCP/$Port on Private & Domain profiles"
+        }
+    } else {
+        Write-Host "Firewall:   Tip (run once as Admin if LAN blocked):"
+        Write-Host "            New-NetFirewallRule -DisplayName 'Bastion Host Agent' -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port -Profile Private"
+    }
+}
+if ($env:PATH -notlike "*$dstDir*") {
+    $env:PATH = "$dstDir;$env:PATH"
 }
 
 Write-Host ""

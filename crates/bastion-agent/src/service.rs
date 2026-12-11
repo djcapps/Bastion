@@ -165,7 +165,18 @@ pub fn uninstall_service() -> Result<ServiceStatus> {
 
 #[cfg(target_os = "windows")]
 fn install_windows(dst: &Path, port: u16, portal_port: u16) -> Result<()> {
+    use std::io::Write;
+
     let dst_dir = dst.parent().ok_or_else(|| anyhow!("Missing parent dir"))?;
+    let runner = dst_dir.join("run-agent.js");
+    let script: &[u8] = include_bytes!("run-agent.js");
+    if fs::read(&runner).ok().as_deref() != Some(script) {
+        let mut staged = tempfile::NamedTempFile::new_in(dst_dir)
+            .with_context(|| format!("Cannot stage the background launcher in {}", dst_dir.display()))?;
+        staged.write_all(script).context("Cannot write the background launcher")?;
+        staged.persist(&runner)
+            .with_context(|| format!("Cannot install the background launcher at {}", runner.display()))?;
+    }
     let dst_str = dst.to_string_lossy().replace('\'', "''");
     let dir_str = dst_dir.to_string_lossy().replace('\'', "''");
 
@@ -184,10 +195,19 @@ if ([string]::IsNullOrEmpty($userPath)) {{
     [Environment]::SetEnvironmentVariable('Path', "$userPath;$dstDir", 'User')
 }}
 
-$action = New-ScheduledTaskAction -Execute $dstExe -Argument 'serve --port {port} --portal-port {portal_port} --no-browser'
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Days 0)
-Register-ScheduledTask -TaskName 'BastionHostAgent' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+$scriptHost = Join-Path ([Environment]::SystemDirectory) 'wscript.exe'
+if (-not (Test-Path -LiteralPath $scriptHost -PathType Leaf)) {{ throw "Windows Script Host is missing: $scriptHost" }}
+$runnerPath = Join-Path $dstDir 'run-agent.js'
+$arguments = '//B //NoLogo //E:JScript "' + $runnerPath + '" {port} {portal_port}'
+$action = New-ScheduledTaskAction -Execute $scriptHost -Argument $arguments -WorkingDirectory $dstDir
+$account = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited
+$logon = New-ScheduledTaskTrigger -AtLogOn -User $account
+# Task Scheduler's failure retries do not cover clean exits. Keep an indefinite recovery trigger.
+$recovery = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable
+Register-ScheduledTask -TaskName 'BastionHostAgent' -Action $action -Trigger @($logon, $recovery) -Settings $settings -Principal $principal -Force | Out-Null
+Start-ScheduledTask -TaskName 'BastionHostAgent'
 
 # Start Menu shortcut to pop open the pairing QR page anytime
 $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Bastion'

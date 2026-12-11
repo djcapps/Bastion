@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
+import android.os.SystemClock
 import androidx.activity.SystemBarStyle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -25,6 +26,7 @@ import com.bastion.app.nativebridge.BastionNative
 import com.bastion.app.ui.screens.*
 import com.bastion.app.ui.theme.BastionTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -127,6 +129,7 @@ private fun BastionAppRoot(
     val snapshots = remember { mutableStateMapOf<String, HostSnapshotData>() }
     val connectingIds = remember { mutableStateListOf<String>() }
     val hostErrors = remember { mutableStateMapOf<String, String>() }
+    val reconnects = remember { mutableStateMapOf<String, ReconnectSchedule>() }
 
     // Multi-tab terminal state
     val notebook = remember { SessionTabs(context) }
@@ -264,13 +267,17 @@ private fun BastionAppRoot(
         }
     }
 
+    fun recordConnectionFailure(id: String, reason: String) {
+        hostErrors[id] = reason
+        reconnects[id] = (reconnects[id] ?: ReconnectSchedule()).afterFailure(reason, SystemClock.elapsedRealtime())
+    }
+
     fun connectAgentHost(host: SavedHost, pairToken: String? = null, onDone: ((Boolean, String?) -> Unit)? = null) {
         if (connectingIds.contains(host.id)) {
             onDone?.invoke(false, "A connection to this workstation is in progress. Retry shortly.")
             return
         }
         connectingIds.add(host.id)
-        hostErrors.remove(host.id)
         scope.launch {
             val spec = JSONObject().apply {
                 put("endpoints", JSONArray(host.endpoints()))
@@ -281,10 +288,20 @@ private fun BastionAppRoot(
                 if (!pairToken.isNullOrBlank()) put("pair_token", pairToken)
             }.toString()
 
-            val respRaw = withContext(Dispatchers.IO) { BastionNative.agentConnect(spec) }
+            // JNI finishes even if the activity is destroyed. Take ownership of its result so
+            // a late connection can be closed after disposal or removal of the saved host.
+            val respRaw = withContext(NonCancellable) {
+                withContext(Dispatchers.IO) { BastionNative.agentConnect(spec) }
+            }
             connectingIds.remove(host.id)
             val resp = runCatching { JSONObject(respRaw) }.getOrNull()
+            if (!isActive || (pairToken == null && hosts.none { it.id == host.id })) {
+                if (resp?.optBoolean("ok") == true) BastionNative.agentDisconnect(resp.getLong("conn_id"))
+                return@launch
+            }
             if (resp != null && resp.optBoolean("ok", false)) {
+                hostErrors.remove(host.id)
+                reconnects.remove(host.id)
                 val cid = resp.getLong("conn_id")
                 connIds.put(host.id, cid)?.takeIf { it != cid }?.let { BastionNative.agentDisconnect(it) }
                 val epoch = resp.optString("session_epoch")
@@ -299,7 +316,7 @@ private fun BastionAppRoot(
                 onDone?.invoke(true, null)
             } else {
                 val err = resp?.optString("error") ?: "Connection failed"
-                hostErrors[host.id] = err
+                if (pairToken == null) recordConnectionFailure(host.id, err)
                 if (err.contains("Unrecognized client key")) {
                     tabs.indices.filter { tabs[it].hostId == host.id && tabs[it].state != SessionState.ENDED }.forEach {
                         tabs[it] = tabs[it].copy(state = SessionState.ENDED, connId = -1, statusText = "Device access revoked. Pair again.")
@@ -310,25 +327,41 @@ private fun BastionAppRoot(
         }
     }
 
-    // Auto-connect saved bastion-agent hosts on launch & whenever app resumes (Wi-Fi <-> Tailscale switch!)
     val lifecycleOwner = LocalLifecycleOwner.current
-    val latestHosts by rememberUpdatedState(hosts)
-    LaunchedEffect(Unit) {
-        syncLocalShellHosts()
-        hosts.forEach { connectAgentHost(it) }
-    }
+    var resumed by remember(lifecycleOwner) { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    LaunchedEffect(Unit) { syncLocalShellHosts() }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                latestHosts
-                    .filter { !connIds.containsKey(it.id) && !connectingIds.contains(it.id) }
-                    .forEach { connectAgentHost(it) }
+                reconnects.filterValues { it.nextAttemptAt != null }.keys.forEach(reconnects::remove)
+                resumed = true
             }
+            if (event == Lifecycle.Event.ON_PAUSE) resumed = false
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             connIds.values.toList().forEach { BastionNative.agentDisconnect(it) }
+        }
+    }
+
+    // Each saved host gets its next attempt after the previous one finishes. Removing a host,
+    // backgrounding the activity, or starting an explicit attempt cancels its pending timer.
+    if (resumed && screen != ActiveScreen.PAIR) {
+        hosts.forEach { host ->
+            key(host.id) {
+                val schedule = reconnects[host.id] ?: ReconnectSchedule()
+                if (host.id !in connIds && host.id !in connectingIds && schedule.nextAttemptAt != null) {
+                    LaunchedEffect(schedule) {
+                        delay(schedule.remainingMillis(SystemClock.elapsedRealtime()) ?: return@LaunchedEffect)
+                        val current = hosts.find { it.id == host.id } ?: return@LaunchedEffect
+                        if (schedule != (reconnects[current.id] ?: ReconnectSchedule())) return@LaunchedEffect
+                        if (resumed && screen != ActiveScreen.PAIR && current.id !in connIds && current.id !in connectingIds) {
+                            connectAgentHost(current)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -400,18 +433,8 @@ private fun BastionAppRoot(
                                     }
                                     connIds.remove(hid)
                                     snapshots.remove(hid)
-                                    hostErrors[hid] = ev.optString("reason", "Disconnected")
+                                    recordConnectionFailure(hid, ev.optString("reason", "Disconnected"))
                                     syncLocalShellHosts()
-                                    // Smooth exponential-backoff auto-reconnect (handles Wi-Fi <-> 5G/Tailscale handoff)
-                                    scope.launch {
-                                        val delays = longArrayOf(2500L, 5000L, 10000L)
-                                        for (waitMs in delays) {
-                                            delay(waitMs)
-                                            if (connIds.containsKey(hid) || connectingIds.contains(hid)) break
-                                            val target = latestHosts.find { it.id == hid } ?: break
-                                            connectAgentHost(target)
-                                        }
-                                    }
                                 }
                             }
                             "shell_opened", "shell_unavailable", "shell_closed" -> {
@@ -694,6 +717,7 @@ private fun BastionAppRoot(
                     connIds.remove(h.id)?.let { cid -> BastionNative.agentDisconnect(cid) }
                     snapshots.remove(h.id)
                     hostErrors.remove(h.id)
+                    reconnects.remove(h.id)
                     if (selectedHostId == h.id) selectedHostId = hosts.firstOrNull()?.id
                 }
             }

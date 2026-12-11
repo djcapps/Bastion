@@ -30,5 +30,24 @@ Write-Host "Registering background service & Start Menu shortcut..." -Foreground
 & $dst install
 if ($LASTEXITCODE -ne 0) { throw "bastion-agent install failed" }
 
-Write-Host "Launching Bastion Host Agent & opening QR pairing dashboard..." -ForegroundColor Green
-Start-Process -FilePath $dst -WorkingDirectory $dstDir
+Write-Host "Opening the background agent's QR pairing dashboard..." -ForegroundColor Green
+# Older release binaries register the task without starting it during this login.
+Start-ScheduledTask -TaskName 'BastionHostAgent'
+$deadline = [DateTime]::UtcNow.AddSeconds(30)
+$portal = $null
+do {
+    $agentIds = @(Get-Process -Name 'bastion-agent' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq $dst } | Select-Object -ExpandProperty Id)
+    if ($agentIds.Count) {
+        $portal = Get-NetTCPConnection -OwningProcess $agentIds -State Listen -LocalAddress '127.0.0.1' -ErrorAction SilentlyContinue |
+            Where-Object { $_.LocalPort -ge 9845 -and $_.LocalPort -le 9852 } | Select-Object -First 1
+        if ($portal) {
+            Start-Process "http://127.0.0.1:$($portal.LocalPort)"
+            break
+        }
+    }
+    Start-Sleep -Milliseconds 500
+} while ([DateTime]::UtcNow -lt $deadline)
+if (-not $portal) {
+    Write-Warning 'The agent has not opened its dashboard yet. Open Bastion Pairing QR from the Start menu when it is ready.'
+}
