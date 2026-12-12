@@ -476,12 +476,14 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentConn
                             session_id,
                             shell_label,
                             cwd,
+                            retention_hours,
                         } => {
                             let j = serde_json::json!({
                                 "type": "shell_opened",
                                 "conn_id": conn_id,
                                 "session_id": session_id,
                                 "shell_label": shell_label,
+                                "retention_hours": retention_hours,
                                 "cwd": cwd,
                             })
                             .to_string();
@@ -509,8 +511,9 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentConn
                                     }
                                 }
                             }
-                            if st.events.back().map(String::as_str) != Some(r#"{"type":"pty_dirty"}"#) {
-                                st.push_event(r#"{"type":"pty_dirty"}"#.to_owned());
+                            let dirty = format!(r#"{{"type":"pty_dirty","session_id":"{tid}"}}"#);
+                            if st.events.back() != Some(&dirty) {
+                                st.push_event(dirty);
                             }
                         }
                         AgentEvent::ShellUnavailable { session_id, message } => {
@@ -596,6 +599,7 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentOpen
     command: JString,
     cols: jint,
     rows: jint,
+    hours: jint,
 ) -> jboolean {
     let sid = get_str(&mut env, &shell_id);
     let cwd_s = get_str(&mut env, &cwd);
@@ -611,8 +615,8 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentOpen
             sid,
             if cwd_s.is_empty() { None } else { Some(cwd_s) },
             if cmd_s.is_empty() { None } else { Some(cmd_s) },
-            cols.max(20) as u16,
-            rows.max(6) as u16,
+            (cols.max(20) as u16, rows.max(6) as u16),
+            u16::try_from(hours).ok(),
         )
         .is_ok();
     if ok { JNI_TRUE } else { JNI_FALSE }
@@ -620,14 +624,14 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentOpen
 
 #[no_mangle]
 pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentAttachShell(
-    _env: JNIEnv, _class: JClass, conn_id: jlong, term_id: jlong,
+    _env: JNIEnv, _class: JClass, conn_id: jlong, term_id: jlong, hours: jint,
 ) -> jboolean {
     let mut st = state().lock().unwrap();
     let cursor = st.remote_cursors.entry(term_id).or_insert((conn_id, 0));
     cursor.0 = conn_id;
     let after = cursor.1;
     match st.agents.get(&conn_id) {
-        Some(agent) if agent.attach_shell(term_id.to_string(), after).is_ok() => JNI_TRUE,
+        Some(agent) if agent.attach_shell(term_id.to_string(), after, u16::try_from(hours).ok()).is_ok() => JNI_TRUE,
         _ => JNI_FALSE,
     }
 }

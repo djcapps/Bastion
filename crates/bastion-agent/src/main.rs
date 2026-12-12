@@ -442,13 +442,16 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor, pty_mgr: Arc<p
             continue;
         };
         match msg {
-            ClientMsg::OpenShell { session_id, resumable, shell_id, cwd, command, cols, rows } => {
-                if let Err(e) = pty_mgr.open_shell(&out_tx, session_id.clone(), resumable, shell_id, cwd, command, cols, rows) {
+            ClientMsg::OpenShell { session_id, resumable, retention_hours, shell_id, cwd, command, cols, rows } => {
+                let request = pty::ShellRequest {
+                    session_id: session_id.clone(), resumable, retention_hours, shell_id, cwd, command, cols, rows,
+                };
+                if let Err(e) = pty_mgr.open_shell(&out_tx, request) {
                     let _ = out_tx.send(ServerMsg::ShellUnavailable { session_id, message: e.to_string() });
                 }
             }
-            ClientMsg::AttachShell { session_id, after } => {
-                if let Err(e) = pty_mgr.attach(&out_tx, &session_id, after) {
+            ClientMsg::AttachShell { session_id, after, retention_hours } => {
+                if let Err(e) = pty_mgr.attach(&out_tx, &session_id, after, retention_hours) {
                     let _ = out_tx.send(ServerMsg::ShellUnavailable { session_id, message: e.to_string() });
                 }
             }

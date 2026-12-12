@@ -59,9 +59,10 @@ object BastionNative {
         cwd: String,
         command: String,
         cols: Int,
-        rows: Int
+        rows: Int,
+        hours: Int
     ): Boolean
-    external fun agentAttachShell(connId: Long, termId: Long): Boolean
+    external fun agentAttachShell(connId: Long, termId: Long, hours: Int): Boolean
     external fun agentSendInput(connId: Long, termId: Long, data: ByteArray): Boolean
     external fun agentResizePty(connId: Long, termId: Long, cols: Int, rows: Int)
     external fun agentComplete(

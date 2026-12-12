@@ -271,5 +271,11 @@ data class TerminalTab(
     val connId: Long = -1L,
     val shellId: String = "local",
     val cwd: String = "",
+    val nickname: String = "",
+    val marker: TabMarker = TabMarker.Default,
+    val holdHours: Int = 0,
+    val confirmedHours: Int? = null,
+    val memoryDays: Int = 0,
+    val picker: String? = null,
     val isHarness: Boolean = false
 )

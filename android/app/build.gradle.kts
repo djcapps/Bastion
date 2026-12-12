@@ -23,8 +23,8 @@ android {
         applicationId = "io.github.djcapps.bastion"
         minSdk = 28
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.1.0"
+        versionCode = 10
+        versionName = "1.1.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -43,6 +43,14 @@ android {
     }
 
     buildTypes {
+        // Isolated internal prototype. Keep the installed app, its pairing data and signing intact.
+        create("typing") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".typing"
+            versionNameSuffix = "-typing"
+            matchingFallbacks += listOf("debug")
+        }
+
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -116,6 +117,7 @@ fun HttpHarnessSheet(
                 }
                 BasicTextField(
                     value = prompt,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = true),
                     onValueChange = { prompt = it },
                     textStyle = BastionType.Term.copy(color = BastionColors.Bone),
                     cursorBrush = SolidColor(BastionColors.Violet400),

@@ -9,14 +9,9 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 
-/**
- * Native Android raw terminal InputConnection (exact Termux TerminalView pattern).
- * Uses InputType.TYPE_NULL + empty getTextBeforeCursor() so SwiftKey/Gboard/Samsung Keyboard:
- *   - never auto-capitalizes or predicts words
- *   - never buffers or swallows the first character
- *   - ALWAYS deletes exactly ONE character per Backspace (never an entire word!)
- */
+/** Raw terminal input. The separate Write editor owns IME composition and word predictions. */
 class TerminalInputView(context: Context) : View(context) {
+    var onShortcut: ((KeyEvent) -> Boolean)? = null
     var onPasteText: ((String) -> Unit)? = null
     var onPasteClipboard: (() -> Unit)? = null
     var onCommitText: ((String) -> Unit)? = null
@@ -24,7 +19,7 @@ class TerminalInputView(context: Context) : View(context) {
     var onEnter: (() -> Unit)? = null
     var onTab: (() -> Unit)? = null
     var onEscape: (() -> Unit)? = null
-    var onArrow: ((ByteArray) -> Unit)? = null
+    var onArrow: ((direction: Char, ctrl: Boolean, alt: Boolean, shift: Boolean) -> Unit)? = null
 
     init {
         isFocusable = true
@@ -122,6 +117,7 @@ class TerminalInputView(context: Context) : View(context) {
     }
 
     private fun handleKeyDown(event: KeyEvent): Boolean {
+        if (onShortcut?.invoke(event) == true) return true
         if (event.keyCode == KeyEvent.KEYCODE_V && event.isCtrlPressed && event.isShiftPressed) {
             onPasteClipboard?.invoke()
             return true
@@ -144,19 +140,19 @@ class TerminalInputView(context: Context) : View(context) {
                 true
             }
             KeyEvent.KEYCODE_DPAD_UP -> {
-                onArrow?.invoke("\u001B[A".toByteArray())
+                onArrow?.invoke('A', event.isCtrlPressed, event.isAltPressed, event.isShiftPressed)
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                onArrow?.invoke("\u001B[B".toByteArray())
+                onArrow?.invoke('B', event.isCtrlPressed, event.isAltPressed, event.isShiftPressed)
                 true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                onArrow?.invoke("\u001B[C".toByteArray())
+                onArrow?.invoke('C', event.isCtrlPressed, event.isAltPressed, event.isShiftPressed)
                 true
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                onArrow?.invoke("\u001B[D".toByteArray())
+                onArrow?.invoke('D', event.isCtrlPressed, event.isAltPressed, event.isShiftPressed)
                 true
             }
             else -> {

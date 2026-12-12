@@ -355,6 +355,8 @@ pub enum ClientMsg {
         session_id: String,
         #[serde(default)]
         resumable: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        retention_hours: Option<u16>,
         shell_id: String,
         cwd: Option<String>,
         command: Option<String>,
@@ -362,7 +364,12 @@ pub enum ClientMsg {
         rows: u16,
     },
     /// Rebind an existing device-owned PTY and replay output starting at byte offset.
-    AttachShell { session_id: String, after: u64 },
+    AttachShell {
+        session_id: String,
+        after: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        retention_hours: Option<u16>,
+    },
     /// Raw UTF-8/ANSI input bytes (base64-encoded) into an active PTY.
     PtyInput {
         session_id: String,
@@ -431,6 +438,8 @@ pub enum ServerMsg {
         session_id: String,
         shell_label: String,
         cwd: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        retention_hours: Option<u16>,
     },
     ShellUnavailable { session_id: String, message: String },
     /// Raw PTY output stream (base64-encoded).
@@ -488,7 +497,11 @@ mod tests {
     #[test]
     fn legacy_output_and_open_default_to_transport_scoped_sessions() {
         let msg: ClientMsg = serde_json::from_str(r#"{"type":"open_shell","session_id":"1","shell_id":"sh","cols":80,"rows":24}"#).unwrap();
-        assert!(matches!(msg, ClientMsg::OpenShell { resumable: false, .. }));
+        assert!(matches!(msg, ClientMsg::OpenShell { resumable: false, retention_hours: None, .. }));
+        let msg: ClientMsg = serde_json::from_str(r#"{"type":"attach_shell","session_id":"1","after":0}"#).unwrap();
+        assert!(matches!(msg, ClientMsg::AttachShell { retention_hours: None, .. }));
+        let msg: ServerMsg = serde_json::from_str(r#"{"type":"shell_opened","session_id":"1","shell_label":"sh","cwd":"/"}"#).unwrap();
+        assert!(matches!(msg, ServerMsg::ShellOpened { retention_hours: None, .. }));
         let msg: ServerMsg = serde_json::from_str(r#"{"type":"pty_output","session_id":"1","data_b64":"YQ=="}"#).unwrap();
         assert!(matches!(msg, ServerMsg::PtyOutput { offset: None, replay: false, .. }));
     }

@@ -127,6 +127,7 @@ pub enum AgentEvent {
         session_id: String,
         shell_label: String,
         cwd: String,
+        retention_hours: Option<u16>,
     },
     PtyOutput {
         session_id: String,
@@ -291,11 +292,13 @@ impl AgentConnection {
                                     session_id,
                                     shell_label,
                                     cwd,
+                                    retention_hours,
                                 } => {
                                     let _ = event_tx.send(AgentEvent::ShellOpened {
                                         session_id,
                                         shell_label,
                                         cwd,
+                                        retention_hours,
                                     });
                                 }
                                 ServerMsg::PtyOutput {
@@ -371,10 +374,12 @@ impl AgentConnection {
         shell_id: String,
         cwd: Option<String>,
         command: Option<String>,
-        cols: u16,
-        rows: u16,
+        grid: (u16, u16),
+        retention_hours: Option<u16>,
     ) -> Result<()> {
+        let (cols, rows) = grid;
         self.tx.send(ClientMsg::OpenShell {
+            retention_hours,
             resumable: self.session_epoch.is_some(),
             session_id,
             shell_id,
@@ -386,8 +391,8 @@ impl AgentConnection {
         Ok(())
     }
 
-    pub fn attach_shell(&self, session_id: String, after: u64) -> Result<()> {
-        self.tx.send(ClientMsg::AttachShell { session_id, after })?;
+    pub fn attach_shell(&self, session_id: String, after: u64, retention_hours: Option<u16>) -> Result<()> {
+        self.tx.send(ClientMsg::AttachShell { session_id, after, retention_hours })?;
         Ok(())
     }
 

@@ -107,9 +107,11 @@ internal fun encodePaste(text: String, bracketed: Boolean): ByteArray {
 }
 
 @Composable
-internal fun PastePreview(title: String, text: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun PastePreview(
+    title: String, text: String, onConfirm: () -> Unit, onDismiss: () -> Unit, submit: Boolean = false
+) {
     AlertDialog(onDismissRequest = onDismiss,
-        title = { Text("Paste into $title?", style = BastionType.Heading) },
+        title = { Text(if (submit) "Send to $title?" else "Paste into $title?", style = BastionType.Heading) },
         text = {
             Column {
                 Text("${text.count { it == '\n' } + 1} lines", style = BastionType.TermSm)
@@ -118,7 +120,7 @@ internal fun PastePreview(title: String, text: String, onConfirm: () -> Unit, on
                     .background(BastionColors.Void).verticalScroll(rememberScrollState()).padding(8.dp))
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Paste") } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(if (submit) "Send" else "Paste") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

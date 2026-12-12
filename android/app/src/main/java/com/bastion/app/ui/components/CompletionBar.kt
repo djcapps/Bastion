@@ -9,31 +9,45 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.bastion.app.data.CompletionSuggestion
 import com.bastion.app.data.ScriptMacro
+import com.bastion.app.data.Shortcut
+import com.bastion.app.data.appendSpeech
 import com.bastion.app.ui.theme.BastionColors
 import com.bastion.app.ui.theme.BastionShapes
 import com.bastion.app.ui.theme.BastionType
 
-/**
- * 3-Layer Floating Completion & Control Bar directly above the mobile keyboard:
- *   Layer 1: Live remote shell completions (PowerShell TabExpansion2 / CMD / local) + Macros (+ inline add / long-press remove) + Recent command history.
- *   Layer 2: Optional clean multi-line Harness Prompt composer (`y`, `n`, `Send`) for CLI harnesses.
- *   Layer 3: Compact terminal extra-key strip (ESC, TAB, CTRL, ALT, ^C, PASTE, COPY, arrows, |, ~, /, -, Prompt).
- */
+/** The top row switches between command hints, saved actions and a local writing surface. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CompletionBar(
+internal fun CompletionBar(
+    tabId: Long,
+    pins: List<Shortcut>,
+    chat: Boolean,
+    onChat: () -> Unit,
+    onCustomize: () -> Unit,
     suggestions: List<CompletionSuggestion>,
     macros: List<ScriptMacro>,
     history: List<String>,
+    remote: Boolean,
+    picker: Boolean,
     ctrlArmed: Boolean,
     altArmed: Boolean,
     promptBarOpen: Boolean,
@@ -49,10 +63,12 @@ fun CompletionBar(
     onPasteClipboard: () -> Unit,
     onSelectLines: () -> Unit,
     onSendRaw: (ByteArray) -> Unit,
+    onArrow: (Char, Boolean) -> Unit,
+    promptDraft: String,
+    onDraftChange: (String) -> Unit,
     onSendPromptLine: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var promptDraft by remember { mutableStateOf("") }
     var addingMacro by remember { mutableStateOf(false) }
     var macroNameDraft by remember { mutableStateOf("") }
     var macroCmdDraft by remember { mutableStateOf("") }
@@ -63,17 +79,17 @@ fun CompletionBar(
             .background(BastionColors.Obsidian100)
             .border(1.dp, BastionColors.Hairline)
     ) {
-        // --- Layer 1: Live Shell Completions + Saved Script Macros + Recent History ---
-        Row(
+        if (!promptBarOpen) Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (suggestions.isNotEmpty()) {
-                suggestions.take(14).forEachIndexed { idx, item ->
+                suggestions.forEachIndexed { idx, item ->
                     val highlighted = idx == 0
                     Row(
                         modifier = Modifier
@@ -84,7 +100,8 @@ fun CompletionBar(
                                 if (highlighted) BastionColors.Violet600 else BastionColors.Hairline,
                                 BastionShapes.RadiusPill
                             )
-                            .clickable { onApplySuggestion(item) }
+                            .clickable(role = Role.Button, onClickLabel = "Insert suggestion") { onApplySuggestion(item) }
+                            .heightIn(min = 36.dp)
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -95,8 +112,16 @@ fun CompletionBar(
                             color = BastionColors.Bone,
                             maxLines = 1
                         )
-                        Text(
-                            text = item.kind.uppercase().take(4),
+                        val badge = when (item.kind.lowercase()) {
+                            "path", "provideritem" -> "FILE"
+                            "dir", "providercontainer" -> "DIR"
+                            "parametername" -> "FLAG"
+                            "parametervalue", "arg" -> "ARG"
+                            "macro" -> "MACRO"
+                            else -> null
+                        }
+                        if (badge != null) Text(
+                            text = badge,
                             style = BastionType.Badge,
                             color = if (highlighted) BastionColors.Violet400 else BastionColors.Steel400
                         )
@@ -176,7 +201,7 @@ fun CompletionBar(
         }
 
         // --- Inline Add Macro Bar ---
-        if (addingMacro) {
+        if (addingMacro && !promptBarOpen) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -219,50 +244,52 @@ fun CompletionBar(
             }
         }
 
-        // --- Layer 2: Compact Harness Prompt Bar (for Codex / Claude / OpenCode / Hermes) ---
         if (promptBarOpen) {
+            val focus = remember { FocusRequester() }
+            val keyboard = LocalSoftwareKeyboardController.current
+            LaunchedEffect(focus) {
+                focus.requestFocus()
+                keyboard?.show()
+            }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(BastionColors.Void)
-                    .border(1.dp, BastionColors.Hairline)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 InlineDraftBox(
                     value = promptDraft,
-                    onValueChange = { promptDraft = it },
-                    placeholder = "Prompt or command",
-                    maxLines = 3,
-                    modifier = Modifier.weight(1f)
+                    onValueChange = onDraftChange,
+                    placeholder = if (chat) "Message this session" else "Write a message",
+                    maxLines = 4,
+                    modifier = Modifier.weight(1f),
+                    editor = Modifier.focusRequester(focus)
+                        .semantics { contentDescription = "Message draft" }
+                        .onPreviewKeyEvent {
+                            if (it.type == KeyEventType.KeyDown && it.isAltPressed && it.key == Key.DirectionUp) {
+                                onArrow('A', true)
+                                true
+                            } else false
+                        },
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = true)
                 )
-                QuickActionKey("y", BastionColors.StatusOnline) { onSendRaw("y\r".toByteArray()) }
-                QuickActionKey("n", BastionColors.StatusCritical) { onSendRaw("n\r".toByteArray()) }
+                DictationButton(tabId) { words -> onDraftChange(appendSpeech(promptDraft, words)) }
+                val ready = promptDraft.isNotBlank()
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 44.dp)
                         .clip(BastionShapes.RadiusSm)
-                        .background(BastionColors.Violet400)
-                        .clickable {
-                            if (promptDraft.isNotBlank()) {
-                                onSendPromptLine(promptDraft)
-                                promptDraft = ""
-                            } else {
-                                onSendRaw("\r".toByteArray())
-                            }
-                        }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .background(if (ready) BastionColors.Bone else BastionColors.Obsidian200)
+                        .clickable(enabled = ready, role = Role.Button) { onSendPromptLine(promptDraft) }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Send",
-                        style = BastionType.Label,
-                        color = BastionColors.OnViolet
-                    )
+                    Text("Send", style = BastionType.Label,
+                        color = if (ready) BastionColors.OnViolet else BastionColors.Steel400)
                 }
             }
         }
 
-        // --- Layer 3: Terminal Extra-Key Strip ---
+        // Keep Write and the remote Alt+Up shortcut within reach on the cover display.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -271,22 +298,39 @@ fun CompletionBar(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            ExtraKey("Write", selected = promptBarOpen) { onTogglePromptBar() }
+            if (remote) ExtraKey("Alt ↑", description = "Alt plus Up") { onArrow('A', true) }
+            if (remote) {
+                ExtraKey(if (chat) "Term" else "Chat", selected = chat) { onChat() }
+                pins.forEach { key -> ExtraKey(key.label) { onSendRaw(key.sequence.toByteArray()) } }
+            }
+            if (picker || chat) {
+                ExtraKey("↑", description = "Up") { onArrow('A', false) }
+                ExtraKey("↓", description = "Down") { onArrow('B', false) }
+                ExtraKey("Enter") { onSendRaw(byteArrayOf(13)) }
+            }
             ExtraKey("ESC") { onSendRaw(byteArrayOf(0x1B)) }
             ExtraKey("TAB", accent = true) { onRequestTabComplete() }
             ExtraKey("CTRL", selected = ctrlArmed) { onToggleCtrl() }
             ExtraKey("ALT", selected = altArmed) { onToggleAlt() }
+            if (promptBarOpen && remote) {
+                QuickActionKey("y", BastionColors.StatusOnline) { onSendRaw("y\r".toByteArray()) }
+                QuickActionKey("n", BastionColors.StatusCritical) { onSendRaw("n\r".toByteArray()) }
+            }
             ExtraKey("^C", destructive = true) { onSendRaw(byteArrayOf(0x03)) }
-            ExtraKey("PASTE") { onPasteClipboard() }
+            ExtraKey(if (promptBarOpen) "APPEND" else "PASTE") { onPasteClipboard() }
             ExtraKey("SELECT") { onSelectLines() }
-            ExtraKey("←") { onSendRaw("\u001B[D".toByteArray()) }
-            ExtraKey("↓") { onSendRaw("\u001B[B".toByteArray()) }
-            ExtraKey("↑") { onSendRaw("\u001B[A".toByteArray()) }
-            ExtraKey("→") { onSendRaw("\u001B[C".toByteArray()) }
+            if (remote && !picker && !chat) {
+                ExtraKey("←") { onArrow('D', false) }
+                ExtraKey("↓") { onArrow('B', false) }
+                ExtraKey("↑") { onArrow('A', false) }
+                ExtraKey("→") { onArrow('C', false) }
+            }
+            if (remote) ExtraKey("Keys", description = "Customize tab and pinned keys") { onCustomize() }
             ExtraKey("|") { onSendRaw("|".toByteArray()) }
             ExtraKey("~") { onSendRaw("~".toByteArray()) }
             ExtraKey("/") { onSendRaw("/".toByteArray()) }
             ExtraKey("-") { onSendRaw("-".toByteArray()) }
-            ExtraKey("Prompt", selected = promptBarOpen) { onTogglePromptBar() }
         }
     }
 }
@@ -296,8 +340,10 @@ private fun InlineDraftBox(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
+    modifier: Modifier = Modifier,
     maxLines: Int = 1,
-    modifier: Modifier = Modifier
+    editor: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
 ) {
     Box(
         modifier = modifier
@@ -314,13 +360,21 @@ private fun InlineDraftBox(
                 maxLines = 1
             )
         }
+        // Keep IME composition during typing. Put the caret after externally appended speech or paste.
+        var editorState by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+        val field = if (editorState.text == value) editorState else TextFieldValue(value, TextRange(value.length))
+        SideEffect { if (editorState.text != value) editorState = field }
         BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
+            value = field,
+            onValueChange = {
+                editorState = it
+                if (it.text != value) onValueChange(it.text)
+            },
             textStyle = BastionType.Term.copy(color = BastionColors.Bone),
             cursorBrush = SolidColor(BastionColors.Violet400),
             maxLines = maxLines,
-            modifier = Modifier.fillMaxWidth()
+            keyboardOptions = keyboardOptions,
+            modifier = editor.fillMaxWidth()
         )
     }
 }
@@ -331,6 +385,7 @@ private fun ExtraKey(
     selected: Boolean = false,
     accent: Boolean = false,
     destructive: Boolean = false,
+    description: String = label,
     onClick: () -> Unit
 ) {
     val bg = when {
@@ -349,12 +404,13 @@ private fun ExtraKey(
     }
     Box(
         modifier = Modifier
-            .height(32.dp)
-            .widthIn(min = 38.dp)
+            .heightIn(min = 44.dp)
+            .widthIn(min = 44.dp)
             .clip(BastionShapes.RadiusSm)
             .background(bg)
             .border(1.dp, border, BastionShapes.RadiusSm)
-            .clickable(onClick = onClick)
+            .semantics { if (description != label) contentDescription = description }
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -370,8 +426,8 @@ private fun QuickActionKey(
 ) {
     Box(
         modifier = Modifier
-            .height(32.dp)
-            .widthIn(min = 32.dp)
+            .heightIn(min = 44.dp)
+            .widthIn(min = 44.dp)
             .clip(BastionShapes.RadiusSm)
             .background(BastionColors.Obsidian200)
             .border(1.dp, BastionColors.Hairline, BastionShapes.RadiusSm)

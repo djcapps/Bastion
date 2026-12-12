@@ -15,7 +15,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-private object KeystoreSealer : StateCipher {
+internal object KeystoreSealer : StateCipher {
     private const val PROVIDER = "AndroidKeyStore"
     private const val ALIAS = "bastion_master_aes_v1"
     private const val PREFIX = "enc:v1:"

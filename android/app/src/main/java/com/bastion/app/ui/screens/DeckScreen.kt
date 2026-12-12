@@ -85,7 +85,11 @@ fun DeckScreen(
 
     Column(Modifier.fillMaxSize().background(BastionColors.Void).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Workstations", style = BastionType.Heading, modifier = Modifier.weight(1f))
+            Text(if (activeTabCount > 0 && hosts.size > 1) "Deck" else "Workstations",
+                style = BastionType.Heading, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (activeTabCount > 0) {
+                TextButton(onClick = onOpenTerminalTab) { Text("Tabs ($activeTabCount)", style = BastionType.Term) }
+            }
             if (hosts.size > 1) Box {
                 TextButton(onClick = { switcher = true }) { Text("Switch host") }
                 DropdownMenu(switcher, { switcher = false }) {
@@ -237,7 +241,7 @@ private fun Reading(label: String, value: String) {
 }
 
 @Composable
-fun LiveReadings(snap: HostSnapshotData) {
+fun LiveReadings(snap: HostSnapshotData, showSystem: Boolean = true) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         HorizontalDivider(color = BastionColors.Hairline)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -258,7 +262,7 @@ fun LiveReadings(snap: HostSnapshotData) {
         Reading("Memory", "${gb(snap.ramUsedGb)} / ${gb(snap.ramTotalGb)} GiB")
         snap.disks.forEach { Reading("Storage · " + it.mount, "${it.usedGb} / ${it.totalGb} GiB · ${it.pct}% used") }
         snap.ups?.let { Reading("UPS · " + it.status, "${it.chargePct}% · ${it.watts} W · ${it.runtimeMin} min") }
-        snap.reportedOs?.let { Reading("System", it.name ?: it.id.orEmpty()) }
+        if (showSystem) snap.reportedOs?.let { Reading("System", it.name ?: it.id.orEmpty()) }
     }
 }
 

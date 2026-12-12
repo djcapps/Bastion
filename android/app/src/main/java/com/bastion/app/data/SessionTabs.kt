@@ -4,7 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Persist routing only. Output stays in the bounded agent history and in the live grid. */
+/** Routing and retention preferences only. The optional encrypted transcript lives separately. */
 class SessionTabs(context: Context) {
     private val prefs = context.getSharedPreferences("terminal_tabs", Context.MODE_PRIVATE)
 
@@ -18,10 +18,16 @@ class SessionTabs(context: Context) {
             val ended = entry.optString("ended")
             val closing = entry.optBoolean("close_pending")
             val shell = entry.optString("shell", "shell")
-            TerminalTab(termId = tid, title = "${host.name}:$shell", kind = SessionKind.AGENT,
+            val picker = entry.optString("picker").takeIf { it == "Codex" || it == "Claude" }
+            TerminalTab(termId = tid, title = "${host.name}:${picker ?: shell}", kind = SessionKind.AGENT,
                 hostId = host.id, shellId = shell, epoch = entry.optString("epoch"),
                 state = if (ended.isBlank()) SessionState.DETACHED else SessionState.ENDED,
                 statusText = ended.ifBlank { if (closing) "Close pending reconnection" else "Waiting to reconnect" },
+                nickname = cleanTabName(entry.optString("nickname")),
+                marker = TabMarker.parse(entry.optString("marker")),
+                holdHours = entry.optInt("hold_hours", 0).takeIf { it in HOLD_HOURS } ?: 1,
+                memoryDays = entry.optInt("memory_days").takeIf { it in MEMORY_DAYS } ?: 0,
+                picker = picker,
                 isHarness = entry.optBoolean("harness"), closePending = closing)
         }.distinctBy { it.termId }
     }
@@ -37,6 +43,11 @@ class SessionTabs(context: Context) {
                 put("shell", tab.shellId)
                 put("epoch", tab.epoch)
                 put("harness", tab.isHarness)
+                put("nickname", tab.nickname)
+                put("marker", tab.marker.name)
+                put("hold_hours", tab.holdHours)
+                put("memory_days", tab.memoryDays)
+                put("picker", tab.picker)
                 put("close_pending", tab.closePending)
                 if (tab.state == SessionState.ENDED) put("ended", tab.statusText)
             })

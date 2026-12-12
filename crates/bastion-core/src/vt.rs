@@ -661,15 +661,13 @@ impl VtTerminal {
         self.state.rows
     }
 
-    /// Return current cursor row text up to cursor column (handy for extracting active prompt input!).
+    /// Keep the exact prefix for completion. A trailing space starts a new argument.
     pub fn current_line_text(&self) -> String {
         let row = &self.state.grid[self.state.cur_row.min(self.state.rows - 1)];
         row.iter()
             .take(self.state.cur_col.min(self.state.cols))
             .map(|c| c.ch)
-            .collect::<String>()
-            .trim_end()
-            .to_string()
+            .collect()
     }
 
     pub fn bracketed_paste(&self) -> bool {
@@ -748,6 +746,13 @@ impl VtTerminal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completion_preserves_spaces_before_the_cursor() {
+        let mut vt = VtTerminal::new(32, 4);
+        vt.feed(b"PS> git  status\x1b[6D");
+        assert_eq!(vt.current_line_text(), "PS> git  ");
+    }
 
     #[test]
     fn copy_includes_scrollback_and_tracks_bracketed_paste() {

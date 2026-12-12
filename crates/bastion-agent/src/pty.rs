@@ -11,8 +11,12 @@ use tokio::sync::{broadcast, mpsc, watch};
 
 // Both the wire backlog and detached history have finite budgets. A slow
 // transport must reconnect from its last consumed byte, just like a dropped one.
-const HISTORY: usize = 128 * 1024;
+const HISTORY: usize = 512 * 1024;
 const IDLE_LIMIT: Duration = Duration::from_secs(60 * 60);
+
+fn retention(hours: Option<u16>) -> u16 {
+    hours.filter(|h| [0, 1, 24, 72].contains(h)).unwrap_or(1)
+}
 
 #[derive(Clone)]
 pub struct Transport {
@@ -93,11 +97,23 @@ struct Session {
     end: u64,
     attached: Option<Transport>,
     resumable: bool,
+    retention_hours: u16,
     idle_since: Instant,
     exit: Option<Option<i32>>,
 }
 
 impl Session {
+    fn expired(&self) -> bool {
+        // Exited sessions retain only their final replay buffer, for at most an hour.
+        if self.exit.is_some() {
+            self.idle_since.elapsed() >= IDLE_LIMIT
+        } else {
+            self.attached.is_none()
+                && self.retention_hours != 0 // Explicitly kept until close, exit, revoke or agent shutdown.
+                && self.idle_since.elapsed() >= IDLE_LIMIT * u32::from(self.retention_hours)
+        }
+    }
+
     fn record(&mut self, bytes: &[u8]) -> u64 {
         let offset = self.end;
         self.end += bytes.len() as u64;
@@ -138,18 +154,22 @@ impl Default for PtyManager {
     }
 }
 
+pub struct ShellRequest {
+    pub session_id: String,
+    pub resumable: bool,
+    pub retention_hours: Option<u16>,
+    pub shell_id: String,
+    pub cwd: Option<String>,
+    pub command: Option<String>,
+    pub cols: u16,
+    pub rows: u16,
+}
+
 impl PtyManager {
-    pub fn open_shell(
-        &self,
-        transport: &Transport,
-        session_id: String,
-        resumable: bool,
-        shell_id: String,
-        cwd: Option<String>,
-        command: Option<String>,
-        cols: u16,
-        rows: u16,
-    ) -> Result<()> {
+    pub fn open_shell(&self, transport: &Transport, request: ShellRequest) -> Result<()> {
+        let ShellRequest {
+            session_id, resumable, retention_hours, shell_id, cwd, command, cols, rows,
+        } = request;
         if session_id.is_empty() || session_id.len() > 128 {
             return Err(anyhow!("Invalid session identifier"));
         }
@@ -239,6 +259,7 @@ impl PtyManager {
             label: shell_label.clone(),
             cwd: resolved_cwd.clone(),
             resumable,
+            retention_hours: retention(retention_hours),
             history: VecDeque::new(),
             end: 0,
             exit: None,
@@ -251,6 +272,7 @@ impl PtyManager {
             session_id: session_id.clone(),
             shell_label,
             cwd: resolved_cwd,
+            retention_hours: resumable.then(|| retention(retention_hours)),
         });
 
         let reader_session = session.clone();
@@ -297,11 +319,17 @@ impl PtyManager {
             .ok_or_else(|| anyhow!("Session unavailable (closed or expired)"))
     }
 
-    pub fn attach(&self, transport: &Transport, id: &str, after: u64) -> Result<()> {
+    pub fn attach(&self, transport: &Transport, id: &str, after: u64, hours: Option<u16>) -> Result<()> {
         let session = self.get(transport, id)?;
         let mut s = session.lock().unwrap();
+        if s.expired() {
+            return Err(anyhow!("Session expired"));
+        }
         if !s.resumable || after > s.end {
             return Err(anyhow!("This session cannot be resumed"));
+        }
+        if hours.is_some() {
+            s.retention_hours = retention(hours);
         }
         if let Some(previous) = s.attached.replace(transport.clone()) {
             if previous.id != transport.id {
@@ -315,6 +343,7 @@ impl PtyManager {
             session_id: id.into(),
             shell_label: s.label.clone(),
             cwd: s.cwd.clone(),
+            retention_hours: Some(s.retention_hours),
         })?;
         let oldest = s.end - s.history.len() as u64;
         let offset = after.max(oldest);
@@ -403,7 +432,9 @@ impl PtyManager {
                 return true;
             }
             s.attached = None;
-            s.idle_since = Instant::now();
+            if s.exit.is_none() {
+                s.idle_since = Instant::now();
+            }
             if !s.resumable {
                 s.stop();
             }
@@ -425,7 +456,7 @@ impl PtyManager {
     pub fn reap(&self) {
         self.sessions.lock().unwrap().retain(|_, session| {
             let mut s = session.lock().unwrap();
-            if (s.attached.is_none() || s.exit.is_some()) && s.idle_since.elapsed() >= IDLE_LIMIT {
+            if s.expired() {
                 s.stop();
                 return false;
             }
@@ -447,9 +478,68 @@ mod tests {
             end: 0,
             attached: None,
             resumable: true,
+            retention_hours: 1,
             idle_since: Instant::now(),
             exit: None,
         }
+    }
+
+    #[test]
+    fn pinned_shell_survives_a_week_offline_but_close_and_revoke_still_win() {
+        let manager = PtyManager::default();
+        let (queue, _rx) = mpsc::channel(8);
+        let owner = Transport::new("phone".into(), queue, watch::channel(false).0);
+        for id in ["a", "b"] {
+            manager.sessions.lock().unwrap().insert(("phone".into(), id.into()), Arc::new(Mutex::new(session())));
+            manager.attach(&owner, id, 0, Some(0)).unwrap();
+            manager.detach(&owner);
+            manager.get(&owner, id).unwrap().lock().unwrap().idle_since -= IDLE_LIMIT * 168;
+            manager.reap();
+            manager.attach(&owner, id, 0, None).unwrap();
+        }
+        // Detaching the second time detached both tabs on this transport.
+        manager.attach(&owner, "a", 0, None).unwrap();
+        manager.close(&owner, "a");
+        assert!(manager.get(&owner, "a").is_err());
+        manager.revoke("phone");
+        assert!(manager.get(&owner, "b").is_err());
+    }
+
+    #[test]
+    fn extended_retention_is_bounded_and_only_for_live_detached_shells() {
+        assert_eq!(retention(None), 1);
+        assert_eq!(retention(Some(u16::MAX)), 1);
+        let mut s = session();
+        s.retention_hours = retention(Some(72));
+        s.idle_since -= IDLE_LIMIT * 71;
+        assert!(!s.expired());
+        s.idle_since -= IDLE_LIMIT;
+        assert!(s.expired());
+        s.attached = Some(Transport::new("a".into(), mpsc::channel(2).0, watch::channel(false).0));
+        assert!(!s.expired());
+        s.exit = Some(Some(0));
+        assert!(s.expired());
+    }
+
+    #[test]
+    fn only_owner_can_extend_a_live_session_and_expired_tabs_cannot_be_revived() {
+        let manager = PtyManager::default();
+        let (queue, mut rx) = mpsc::channel(8);
+        let owner = Transport::new("phone".into(), queue.clone(), watch::channel(false).0);
+        let other = Transport::new("other".into(), queue, watch::channel(false).0);
+        let shell = Arc::new(Mutex::new(session()));
+        manager.sessions.lock().unwrap().insert(("phone".into(), "1".into()), shell.clone());
+        assert!(manager.attach(&other, "1", 0, Some(72)).is_err());
+        manager.attach(&owner, "1", 0, Some(24)).unwrap();
+        assert!(matches!(rx.try_recv(), Ok(ServerMsg::ShellOpened { retention_hours: Some(24), .. })));
+        manager.detach(&owner);
+        shell.lock().unwrap().idle_since -= IDLE_LIMIT * 23;
+        manager.reap();
+        assert!(manager.get(&owner, "1").is_ok());
+        shell.lock().unwrap().idle_since -= IDLE_LIMIT;
+        assert!(manager.attach(&owner, "1", 0, Some(72)).is_err());
+        manager.reap();
+        assert!(manager.get(&owner, "1").is_err());
     }
 
     #[test]
@@ -469,7 +559,7 @@ mod tests {
         for (cursor, expected_start, count) in
             [(0, 4, HISTORY), (end, end, 4), (end + 4, end + 4, 0)]
         {
-            manager.attach(&transport, "tab", cursor).unwrap();
+            manager.attach(&transport, "tab", cursor, None).unwrap();
             assert!(matches!(rx.try_recv(), Ok(ServerMsg::ShellOpened { .. })));
             if count > 0 {
                 let ServerMsg::PtyOutput {
