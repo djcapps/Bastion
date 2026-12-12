@@ -2,7 +2,6 @@ package com.bastion.app.ui.theme
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,8 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.res.painterResource
@@ -29,30 +26,18 @@ import androidx.compose.ui.unit.sp
 import com.bastion.app.R
 import com.bastion.app.data.HostStatus
 
-/**
- * Pure Black Glass OLED palette matching DJ's Fold 8 Black Glass aesthetic.
- * Zero blue/purple hue in UI chrome: Void (#000000) -> Smoked Glass (#0B0C0E / #14161A)
- * with brushed-steel hairlines (#262A30 inactive, #78808C active) and Bone (#F2F4F8) ink.
- * Sharp architectural corners (2dp / 4dp); pills only use 999dp.
- */
+/** Use black for resting surfaces. Keep color for live status, artwork and user markers. */
 object BastionColors {
-    val Void = Color(0xFF000000)
-    val Obsidian100 = Color(0xFF0B0C0E)
-    val Obsidian200 = Color(0xFF14161A)
-    val Hairline = Color(0xFF262A30)
-    val Steel400 = Color(0xFF8E959E)
-    val Steel300 = Color(0xFFBCC2CA)
-    val Bone = Color(0xFFF2F4F8)
-    // Pure monochrome Black Glass active tokens (zero blue/violet wash on UI surfaces)
-    val Violet600 = Color(0xFF78808C)   // Brushed steel selected border
-    val Violet400 = Color(0xFFDCE1E8)   // Crisp bone-steel cursor & primary action fill
-    val VioletWash = Color(0xFF1A1D22)  // Smoked dark glass selected pill fill
-    val OnViolet = Color(0xFF000000)
-    val Oxblood700 = Color(0xFF3E1F25)
-    val Oxblood500 = Color(0xFF8A424D)
-    val StatusOnline = Color(0xFF67C587)
-    val StatusWarn = Color(0xFFE5A94C)
-    val StatusCritical = Color(0xFFE06C75)
+    val Void = Color.Black
+    val Hairline = Color(0xFF272D33)
+    val ActionEdge = Color(0xFFACB6C0)
+    val Selection = Color(0xFF10151B)
+    val Steel400 = Color(0xFFAAB3BE)
+    val Steel300 = Color(0xFFDCE2E8)
+    val Bone = Color.White
+    val StatusOnline = Color(0xFF63EDAC)
+    val StatusWarn = Color(0xFFFFC26B)
+    val StatusCritical = Color(0xFFFF7486)
 }
 
 object BastionShapes {
@@ -147,17 +132,36 @@ object BastionType {
     )
 }
 
-private val BastionDarkScheme = darkColorScheme(
-    primary = BastionColors.Violet400,
-    onPrimary = BastionColors.OnViolet,
+// Material menus, dialogs and sheets all have independent color roles. Disable elevation tint.
+internal val BastionDarkScheme = darkColorScheme(
+    primary = BastionColors.Bone,
+    onPrimary = BastionColors.Void,
+    primaryContainer = BastionColors.Selection,
+    onPrimaryContainer = BastionColors.Bone,
     secondary = BastionColors.Steel300,
+    onSecondary = BastionColors.Void,
+    secondaryContainer = BastionColors.Selection,
+    onSecondaryContainer = BastionColors.Bone,
+    tertiary = BastionColors.Steel300,
+    onTertiary = BastionColors.Void,
+    tertiaryContainer = BastionColors.Selection,
+    onTertiaryContainer = BastionColors.Bone,
     background = BastionColors.Void,
-    surface = BastionColors.Obsidian100,
-    surfaceVariant = BastionColors.Obsidian200,
+    surface = BastionColors.Void,
+    surfaceVariant = BastionColors.Void,
+    surfaceTint = Color.Transparent,
+    surfaceBright = BastionColors.Void,
+    surfaceDim = BastionColors.Void,
+    surfaceContainer = BastionColors.Void,
+    surfaceContainerLowest = BastionColors.Void,
+    surfaceContainerLow = BastionColors.Void,
+    surfaceContainerHigh = BastionColors.Void,
+    surfaceContainerHighest = BastionColors.Void,
     onBackground = BastionColors.Bone,
     onSurface = BastionColors.Bone,
     onSurfaceVariant = BastionColors.Steel300,
-    outline = BastionColors.Hairline,
+    outline = Color(0xFF555E67),
+    outlineVariant = BastionColors.Hairline,
     error = BastionColors.StatusCritical
 )
 
@@ -199,9 +203,6 @@ fun BastionLockup(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Brand Kit Card: Obsidian100 surface + 1dp Hairline border + 4dp RadiusSm. Zero shadows.
- */
 @Composable
 fun BastionCard(
     modifier: Modifier = Modifier,
@@ -209,48 +210,31 @@ fun BastionCard(
     padding: PaddingValues = PaddingValues(12.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val borderColor = if (selected) BastionColors.Violet600 else BastionColors.Hairline
     Column(
         modifier = modifier
-            .clip(BastionShapes.RadiusSm)
-            .background(BastionColors.Obsidian100)
-            .border(1.dp, borderColor, BastionShapes.RadiusSm)
+            .blackGlass(edge = if (selected) GlassEdge.Active else GlassEdge.Panel)
             .padding(padding),
         content = content
     )
 }
 
-/**
- * Brand Kit Pill: RadiusPill, VioletWash + Violet600 edge when selected, Obsidian100 + Hairline otherwise.
- */
 @Composable
 fun BastionPill(
     label: String,
+    modifier: Modifier = Modifier,
     selected: Boolean = false,
     destructive: Boolean = false,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onClick: () -> Unit
 ) {
-    val bg = when {
-        destructive -> BastionColors.Oxblood700
-        selected -> BastionColors.VioletWash
-        else -> Color.Transparent
-    }
-    val border = when {
-        destructive -> BastionColors.Oxblood500
-        selected -> BastionColors.Violet600
-        else -> BastionColors.Hairline
-    }
     val textColor = when {
-        destructive || selected -> BastionColors.Bone
+        destructive -> BastionColors.StatusCritical
+        selected -> BastionColors.Bone
         else -> BastionColors.Steel300
     }
     Box(
         modifier = modifier
             .heightIn(min = 32.dp)
-            .clip(BastionShapes.RadiusPill)
-            .background(bg)
-            .border(1.dp, border, BastionShapes.RadiusPill)
+            .glassPill(selected, destructive)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
@@ -282,7 +266,7 @@ fun StatusBadge(
     Row(
         modifier = modifier
             .clip(BastionShapes.RadiusXs)
-            .border(1.dp, BastionColors.Hairline, BastionShapes.RadiusXs)
+            .border(1.dp, color.copy(alpha = .36f), BastionShapes.RadiusXs)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -304,7 +288,7 @@ fun StatusBadge(
                     }
                     drawPath(path, color = color)
                 }
-                HostStatus.CRIT -> drawRect(color = color, topLeft = Offset.Zero, size = Size(size.width, size.height))
+                HostStatus.CRIT -> drawRect(color = color)
             }
         }
         Text(text = word, style = BastionType.Badge, color = color)

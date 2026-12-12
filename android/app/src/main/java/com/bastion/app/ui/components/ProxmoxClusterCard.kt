@@ -41,13 +41,13 @@ internal fun ProxmoxClusterCard(
     }
     Surface(
         onClick = { open = true }, modifier = Modifier.fillMaxWidth(), shape = BastionShapes.RadiusSm,
-        color = BastionColors.Obsidian100, border = BorderStroke(1.dp, BastionColors.Hairline)
+        color = BastionColors.Void, border = BorderStroke(1.dp, BastionColors.Hairline)
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("PROXMOX CLUSTER", style = BastionType.Overline)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(name, style = BastionType.Heading, modifier = Modifier.weight(1f))
-                Text("View guests", style = BastionType.Label, color = BastionColors.Violet400)
+                Text("View guests", style = BastionType.Label, color = BastionColors.Bone)
             }
             Text(summary, style = BastionType.TermSm)
         }

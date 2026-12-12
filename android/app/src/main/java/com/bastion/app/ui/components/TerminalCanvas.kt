@@ -25,7 +25,7 @@ import kotlin.math.max
  * OLED canvas for the live terminal and its scrollback.
  * - Zero wrap corruption during pinch-to-zoom (debounces font change -> clean PTY resize).
  * - Uses CascadiaMono.ttf with ligatures disabled (`liga=0, clig=0`) per Brand Kit spec.
- * - Renders Brand Kit Violet400 (#9A96D6) blinking cursor with 2dp architectural corners.
+ * - Renders white blinking cursor with 2dp architectural corners.
  */
 @Composable
 fun TerminalCanvas(
@@ -78,7 +78,7 @@ fun TerminalCanvas(
         }
     }
     val bgPaint = remember { Paint().apply { style = Paint.Style.FILL } }
-    val cursorColor = BastionColors.Violet400.toArgb()
+    val cursorColor = BastionColors.Bone.toArgb()
 
     val holder = remember {
         object {
@@ -221,7 +221,7 @@ fun TerminalCanvas(
             }
         }
 
-        // Violet400 cursor block (Brand Kit spec: 2dp architectural corners)
+        // White cursor block with 2dp corners
         if (curVis && _blink && curRow in 0 until drawRows && curCol in 0 until drawCols) {
             bgPaint.color = cursorColor
             val cx = padX + curCol * cellW

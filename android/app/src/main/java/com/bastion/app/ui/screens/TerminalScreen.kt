@@ -7,7 +7,6 @@ import androidx.core.content.edit
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
@@ -20,13 +19,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material3.AlertDialog
+import com.bastion.app.ui.theme.GlassAlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.bastion.app.data.*
@@ -239,9 +237,7 @@ internal fun TerminalScreen(
         }
     }
     pendingMacro?.let { macro ->
-        if (activeTab != null) AlertDialog(
-            containerColor = BastionColors.Obsidian100,
-            shape = BastionShapes.RadiusSm,
+        if (activeTab != null) GlassAlertDialog(
             onDismissRequest = { pendingMacro = null },
             title = { Text(if (deleting) "Delete @${macro.name}?" else "Run @${macro.name}?", maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
@@ -263,7 +259,7 @@ internal fun TerminalScreen(
         )
     }
     closing?.let { tab ->
-        AlertDialog(onDismissRequest = { closing = null },
+        GlassAlertDialog(onDismissRequest = { closing = null },
             title = { Text("Close " + tab.title + "?") },
             text = { Text(if (tab.state == SessionState.ENDED) "Remove this tab and its saved output."
                 else "This ends the shell and deletes its saved output. Return to the deck to keep it open.") },
@@ -283,8 +279,7 @@ internal fun TerminalScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(BastionColors.Obsidian100)
-                .border(1.dp, BastionColors.Hairline)
+                .glassSeam(atTop = false)
                 .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -307,13 +302,7 @@ internal fun TerminalScreen(
                     Row(
                         modifier = Modifier
                             .bringIntoViewRequester(requester)
-                            .clip(BastionShapes.RadiusPill)
-                            .background(if (isSel) BastionColors.VioletWash else BastionColors.Obsidian200)
-                            .border(
-                                1.dp,
-                                if (isSel) BastionColors.Violet600 else BastionColors.Hairline,
-                                BastionShapes.RadiusPill
-                            )
+                            .glassPill(isSel)
                             .combinedClickable(
                                 onClickLabel = if (isSel) "Customize tab" else "Select tab",
                                 onClick = { if (isSel) customTab = tab else onSelectTab(tab.termId) },

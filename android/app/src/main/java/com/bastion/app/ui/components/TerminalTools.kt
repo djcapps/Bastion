@@ -42,8 +42,7 @@ internal fun TerminalOptionsDialog(
     var name by remember(tab.termId) { mutableStateOf(tab.nickname) }
     var marker by remember(tab.termId) { mutableStateOf(tab.marker) }
     var keys by remember { mutableStateOf(shortcuts) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Customize tab", style = BastionType.Title) },
-        containerColor = BastionColors.Obsidian100, shape = BastionShapes.RadiusSm,
+    GlassAlertDialog(onDismissRequest = onDismiss, title = { Text("Customize tab", style = BastionType.Title) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -74,7 +73,7 @@ internal fun TerminalOptionsDialog(
                             FilterChip(selected = ix >= 0, enabled = ix >= 0 || keys.size < Shortcut.LIMIT,
                                 shape = BastionShapes.RadiusSm,
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = BastionColors.Obsidian200,
+                                    containerColor = BastionColors.Void,
                                     selectedContainerColor = BastionColors.Bone,
                                     selectedLabelColor = BastionColors.Void
                                 ),
@@ -190,7 +189,7 @@ internal fun ConversationReader(tab: TerminalTab, fontSp: Float, renderTick: Lon
                             fontSize = size.sp, lineHeight = (size + 6f).sp,
                             color = if (prompt) BastionColors.StatusOnline else BastionColors.Bone,
                             modifier = if (prompt) Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                                .background(BastionColors.Obsidian200, BastionShapes.RadiusSm)
+                                .blackGlass(edge = GlassEdge.Panel)
                                 .padding(8.dp) else Modifier)
                     }
                 }

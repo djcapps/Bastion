@@ -142,7 +142,7 @@ fun PairScreen(
                         .fillMaxWidth()
                         .height(290.dp)
                         .clip(BastionShapes.RadiusSm)
-                        .border(1.dp, BastionColors.Violet600, BastionShapes.RadiusSm)
+                        .border(1.dp, BastionColors.ActionEdge, BastionShapes.RadiusSm)
                 ) {
                     QrCameraPreview(
                         onError = { message -> scannerOpen = false; scannerError = message },
@@ -220,8 +220,7 @@ fun PairScreen(
             Spacer(modifier = Modifier.height(10.dp))
             Box(
                 modifier = Modifier
-                    .clip(BastionShapes.RadiusSm)
-                    .background(if (busy) BastionColors.Obsidian200 else BastionColors.Violet400)
+                    .blackGlass(edge = if (busy || uriText.isBlank()) GlassEdge.Disabled else GlassEdge.Active)
                     .clickable(enabled = !busy && uriText.isNotBlank()) {
                         onPairUri(uriText.trim())
                     }
@@ -230,7 +229,7 @@ fun PairScreen(
                 Text(
                     text = if (busy) "Pairing..." else "Pair host",
                     style = BastionType.Label,
-                    color = if (busy) BastionColors.Steel400 else BastionColors.OnViolet
+                    color = if (busy || uriText.isBlank()) BastionColors.Steel400 else BastionColors.Bone
                 )
             }
         }
@@ -259,7 +258,7 @@ private fun BastionInputField(
             value = value,
             onValueChange = onValueChange,
             textStyle = BastionType.Term.copy(color = BastionColors.Bone),
-            cursorBrush = SolidColor(BastionColors.Violet400),
+            cursorBrush = SolidColor(BastionColors.Bone),
             modifier = Modifier.fillMaxWidth()
         )
     }

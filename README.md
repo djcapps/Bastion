@@ -4,7 +4,7 @@ I use Bastion on my Galaxy Z Fold to check disk space, see what my GPUs are doin
 
 **[Download Bastion v1.0.0](https://github.com/djcapps/Bastion/releases/tag/v1.0.0)** · [Choose a download for your device](https://djcapps.github.io/Bastion/) · [Pair your first workstation](#pair-your-first-workstation)
 
-**Current source on main** · Android 1.1.3 (build 10) and workstation agent 1.1.1. The download above is the published 1.0.0 release. See [Build from source](#build-from-source) for the current code.
+**Current source on main** · Android 1.1.4 (build 11) and workstation agent 1.1.1. The download above is the published 1.0.0 release. See [Build from source](#build-from-source) for the current code.
 
 In the terminal, press **Ctrl+T** to open another shell of the same type on the same workstation. **Ctrl+Shift+T** takes you to the Deck to choose a different shell or host. The original tab and its draft stay open. [Terminal controls](docs/terminal-tools.md) · [Session recovery and memory](docs/terminal-memory.md)
 

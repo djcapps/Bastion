@@ -104,11 +104,7 @@ internal fun SetupGuideScreen(firstLaunch: Boolean, onClose: () -> Unit, onPair:
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Scan the computer’s QR code or paste its pairing link.", style = BastionType.Body)
-                Button(
-                    onClick = onPair,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = BastionShapes.RadiusSm
-                ) { Text("Pair workstation") }
+                GlassAction("Pair workstation", onClick = onPair)
             }
         }
     }

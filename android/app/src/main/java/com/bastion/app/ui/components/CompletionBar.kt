@@ -33,6 +33,10 @@ import com.bastion.app.data.appendSpeech
 import com.bastion.app.ui.theme.BastionColors
 import com.bastion.app.ui.theme.BastionShapes
 import com.bastion.app.ui.theme.BastionType
+import com.bastion.app.ui.theme.GlassEdge
+import com.bastion.app.ui.theme.blackGlass
+import com.bastion.app.ui.theme.glassPill
+import com.bastion.app.ui.theme.glassSeam
 
 /** The top row switches between command hints, saved actions and a local writing surface. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -76,8 +80,7 @@ internal fun CompletionBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(BastionColors.Obsidian100)
-            .border(1.dp, BastionColors.Hairline)
+            .glassSeam()
     ) {
         if (!promptBarOpen) Row(
             modifier = Modifier
@@ -93,13 +96,7 @@ internal fun CompletionBar(
                     val highlighted = idx == 0
                     Row(
                         modifier = Modifier
-                            .clip(BastionShapes.RadiusPill)
-                            .background(if (highlighted) BastionColors.VioletWash else BastionColors.Obsidian200)
-                            .border(
-                                1.dp,
-                                if (highlighted) BastionColors.Violet600 else BastionColors.Hairline,
-                                BastionShapes.RadiusPill
-                            )
+                            .glassPill(selected = highlighted)
                             .clickable(role = Role.Button, onClickLabel = "Insert suggestion") { onApplySuggestion(item) }
                             .heightIn(min = 36.dp)
                             .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -123,7 +120,7 @@ internal fun CompletionBar(
                         if (badge != null) Text(
                             text = badge,
                             style = BastionType.Badge,
-                            color = if (highlighted) BastionColors.Violet400 else BastionColors.Steel400
+                            color = if (highlighted) BastionColors.Bone else BastionColors.Steel400
                         )
                     }
                 }
@@ -135,13 +132,7 @@ internal fun CompletionBar(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(BastionShapes.RadiusPill)
-                        .background(if (addingMacro) BastionColors.VioletWash else BastionColors.Obsidian200)
-                        .border(
-                            1.dp,
-                            if (addingMacro) BastionColors.Violet600 else BastionColors.Hairline,
-                            BastionShapes.RadiusPill
-                        )
+                        .glassPill(selected = addingMacro)
                         .clickable { addingMacro = !addingMacro }
                         .padding(horizontal = 8.dp, vertical = 5.dp)
                 ) {
@@ -154,9 +145,7 @@ internal fun CompletionBar(
                 macros.forEach { m ->
                     Box(
                         modifier = Modifier
-                            .clip(BastionShapes.RadiusPill)
-                            .background(BastionColors.Obsidian200)
-                            .border(1.dp, BastionColors.Hairline, BastionShapes.RadiusPill)
+                            .glassPill()
                             .combinedClickable(
                                 onClick = { onRunMacro(m) },
                                 onLongClick = { onDeleteMacro(m) }
@@ -182,9 +171,7 @@ internal fun CompletionBar(
                         val shortLabel = if (cmd.length > 26) cmd.take(25) + "…" else cmd
                         Box(
                             modifier = Modifier
-                                .clip(BastionShapes.RadiusPill)
-                                .background(BastionColors.Obsidian200)
-                                .border(1.dp, BastionColors.Hairline, BastionShapes.RadiusPill)
+                                .glassPill()
                                 .clickable { onRunHistory(cmd) }
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
@@ -225,8 +212,7 @@ internal fun CompletionBar(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(BastionShapes.RadiusSm)
-                        .background(BastionColors.Violet400)
+                        .blackGlass(edge = GlassEdge.Active)
                         .clickable {
                             val n = macroNameDraft.trim()
                             val c = macroCmdDraft.trim()
@@ -239,7 +225,7 @@ internal fun CompletionBar(
                         }
                         .padding(horizontal = 10.dp, vertical = 7.dp)
                 ) {
-                    Text(text = "Save", style = BastionType.Label, color = BastionColors.OnViolet)
+                    Text(text = "Save", style = BastionType.Label, color = BastionColors.Bone)
                 }
             }
         }
@@ -277,14 +263,13 @@ internal fun CompletionBar(
                 Box(
                     modifier = Modifier
                         .heightIn(min = 44.dp)
-                        .clip(BastionShapes.RadiusSm)
-                        .background(if (ready) BastionColors.Bone else BastionColors.Obsidian200)
+                        .blackGlass(edge = if (ready) GlassEdge.Active else GlassEdge.Disabled)
                         .clickable(enabled = ready, role = Role.Button) { onSendPromptLine(promptDraft) }
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("Send", style = BastionType.Label,
-                        color = if (ready) BastionColors.OnViolet else BastionColors.Steel400)
+                        color = if (ready) BastionColors.Bone else BastionColors.Steel400)
                 }
             }
         }
@@ -348,7 +333,7 @@ private fun InlineDraftBox(
     Box(
         modifier = modifier
             .clip(BastionShapes.RadiusXs)
-            .background(BastionColors.Obsidian100)
+            .background(BastionColors.Void)
             .border(1.dp, BastionColors.Hairline, BastionShapes.RadiusXs)
             .padding(horizontal = 8.dp, vertical = 7.dp)
     ) {
@@ -371,7 +356,7 @@ private fun InlineDraftBox(
                 if (it.text != value) onValueChange(it.text)
             },
             textStyle = BastionType.Term.copy(color = BastionColors.Bone),
-            cursorBrush = SolidColor(BastionColors.Violet400),
+            cursorBrush = SolidColor(BastionColors.Bone),
             maxLines = maxLines,
             keyboardOptions = keyboardOptions,
             modifier = editor.fillMaxWidth()
@@ -388,27 +373,22 @@ private fun ExtraKey(
     description: String = label,
     onClick: () -> Unit
 ) {
-    val bg = when {
-        selected -> BastionColors.VioletWash
-        else -> BastionColors.Obsidian200
-    }
-    val border = when {
-        selected || accent -> BastionColors.Violet600
-        destructive -> BastionColors.Oxblood500
-        else -> BastionColors.Hairline
+    val edge = when {
+        selected -> GlassEdge.Active
+        destructive -> GlassEdge.Danger
+        accent -> GlassEdge.Panel
+        else -> GlassEdge.Standard
     }
     val fg = when {
-        selected -> BastionColors.Violet400
-        accent -> BastionColors.Bone
+        selected || accent -> BastionColors.Bone
+        destructive -> BastionColors.StatusCritical
         else -> BastionColors.Steel300
     }
     Box(
         modifier = Modifier
             .heightIn(min = 44.dp)
             .widthIn(min = 44.dp)
-            .clip(BastionShapes.RadiusSm)
-            .background(bg)
-            .border(1.dp, border, BastionShapes.RadiusSm)
+            .blackGlass(edge = edge)
             .semantics { if (description != label) contentDescription = description }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp),
@@ -428,9 +408,7 @@ private fun QuickActionKey(
         modifier = Modifier
             .heightIn(min = 44.dp)
             .widthIn(min = 44.dp)
-            .clip(BastionShapes.RadiusSm)
-            .background(BastionColors.Obsidian200)
-            .border(1.dp, BastionColors.Hairline, BastionShapes.RadiusSm)
+            .blackGlass()
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center

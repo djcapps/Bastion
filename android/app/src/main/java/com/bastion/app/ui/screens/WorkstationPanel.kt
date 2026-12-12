@@ -1,6 +1,5 @@
 package com.bastion.app.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,7 +19,7 @@ internal fun WorkstationPanel(host: SavedHost?, snap: HostSnapshotData?, showArt
     val identity = snap?.reportedOs ?: host?.reportedOs
     val logo = HostOsLogo.forHost(identity?.id, identity?.name, host?.os)
     val os = identity?.name ?: logo.label
-    BoxWithConstraints(Modifier.width(228.dp).fillMaxHeight().background(BastionColors.Obsidian100)) {
+    BoxWithConstraints(Modifier.width(228.dp).fillMaxHeight().glassSeam(vertical = true)) {
         val compact = maxHeight < 410.dp
         val name = snap?.hostName?.ifBlank { null } ?: host?.name ?: "Workstation"
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),

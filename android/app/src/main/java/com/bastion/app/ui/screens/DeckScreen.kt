@@ -92,7 +92,7 @@ fun DeckScreen(
             }
             if (hosts.size > 1) Box {
                 TextButton(onClick = { switcher = true }) { Text("Switch host") }
-                DropdownMenu(switcher, { switcher = false }) {
+                DropdownMenu(switcher, { switcher = false }, border = glassBorder, shape = BastionShapes.RadiusSm) {
                     hosts.forEach { item -> DropdownMenuItem(
                         text = { Text(item.name) }, onClick = { switcher = false; onSelectHost(item.id) }
                     ) }
@@ -100,7 +100,7 @@ fun DeckScreen(
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Deck options", tint = BastionColors.Bone) }
-                DropdownMenu(menu, { menu = false }) {
+                DropdownMenu(menu, { menu = false }, border = glassBorder, shape = BastionShapes.RadiusSm) {
                     DropdownMenuItem({ Text("Appearance") }, { menu = false; settings = true })
                     DropdownMenuItem({ Text("Setup guide") }, { menu = false; onOpenSetupGuide() })
                     if (host != null) {
@@ -128,9 +128,7 @@ fun DeckScreen(
                 if (mode == ArtMode.COMPACT) DeckMark(renderStyle, Modifier.size(54.dp))
                 Text("Pair your workstation", style = BastionType.Display)
                 Text("Scan the pairing code from bastion-agent to see hardware readings and open a shell.", style = BastionType.Body)
-                Button(onClick = onOpenPair, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = BastionShapes.RadiusSm) {
-                    Text("Pair workstation")
-                }
+                GlassAction("Pair workstation", onClick = onOpenPair)
                 TextButton(onClick = onLaunchLocalShell) { Text("Local console") }
                 HorizontalDivider(color = BastionColors.Hairline)
                 Text("THIS PHONE", style = BastionType.Overline)
@@ -170,14 +168,13 @@ fun DeckScreen(
                     busy -> "Connecting…"
                     else -> "Reconnect"
                 }
-                Button(onClick = {
+                GlassAction(primary, onClick = {
                     when {
                         !online -> onConnectHost(host)
                         resumeAvailable -> onResume()
                         else -> snap?.shells?.firstOrNull()?.let { onLaunchHostShell(host, it.id, null, false) }
                     }
-                }, enabled = (!busy && !online) || (online && (resumeAvailable || !snap?.shells.isNullOrEmpty())),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = BastionShapes.RadiusSm) { Text(primary) }
+                }, enabled = (!busy && !online) || (online && (resumeAvailable || !snap?.shells.isNullOrEmpty())))
                 val clusterName = if (snap == null) host.clusterName else snap.proxmox?.name
                 if (clusterName != null) key(host.id) {
                     ProxmoxClusterCard(clusterName, host.name, snap?.proxmox, online, busy) { onConnectHost(host) }
@@ -224,7 +221,7 @@ fun DeckScreen(
         onMark = { id, value -> appearance.setMark(id, value); if (host?.id == id) custom = value },
         onClose = { settings = false }
     )
-    if (removing && host != null) AlertDialog(onDismissRequest = { removing = false },
+    if (removing && host != null) GlassAlertDialog(onDismissRequest = { removing = false },
         title = { Text("Remove " + host.name + "?") }, text = { Text("Pair this workstation again to reconnect.") },
         confirmButton = { TextButton(onClick = { removing = false; onDeleteHost(host) }) { Text("Remove") } },
         dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } })
@@ -284,7 +281,7 @@ private fun AppearanceDialog(
                 .onFailure { feedback = it.localizedMessage ?: "Could not read file." }
         }
     }
-    AlertDialog(onDismissRequest = onClose, title = { Text("Appearance") }, text = {
+    GlassAlertDialog(onDismissRequest = onClose, title = { Text("Appearance") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DeckMark(style, Modifier.fillMaxWidth().height(34.dp), wordmark = true)
             Text("Default artwork", style = BastionType.Label)
@@ -308,7 +305,7 @@ private fun AppearanceDialog(
                 Text(host.name, style = BastionType.Heading)
                 Box {
                     TextButton(onClick = { choosing = true }) { Text("Artwork · " + (hostMode?.label ?: "Use default")) }
-                    DropdownMenu(choosing, { choosing = false }) {
+                    DropdownMenu(choosing, { choosing = false }, border = glassBorder, shape = BastionShapes.RadiusSm) {
                         (listOf<ArtMode?>(null) + ArtMode.entries).forEach { choice ->
                             DropdownMenuItem({ Text(choice?.label ?: "Use default") }, { onHostMode(choice); choosing = false })
                         }

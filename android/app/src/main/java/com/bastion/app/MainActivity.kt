@@ -13,7 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.material3.AlertDialog
+import com.bastion.app.ui.theme.GlassAlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -974,7 +974,7 @@ private fun BastionAppRoot(
 
 @Composable
 private fun StorageRetryDialog(message: String, onRetry: () -> Unit) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = {},
         title = { Text("Secure storage unavailable") },
         text = { Text("$message Unlock your device and retry.") },

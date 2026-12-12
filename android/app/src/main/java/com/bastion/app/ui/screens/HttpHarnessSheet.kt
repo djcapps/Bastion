@@ -108,7 +108,7 @@ fun HttpHarnessSheet(
                 modifier = Modifier
                     .weight(1f)
                     .clip(BastionShapes.RadiusXs)
-                    .background(BastionColors.Obsidian100)
+                    .background(BastionColors.Void)
                     .border(1.dp, BastionColors.Hairline, BastionShapes.RadiusXs)
                     .padding(horizontal = 10.dp, vertical = 10.dp)
             ) {
@@ -120,15 +120,14 @@ fun HttpHarnessSheet(
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = true),
                     onValueChange = { prompt = it },
                     textStyle = BastionType.Term.copy(color = BastionColors.Bone),
-                    cursorBrush = SolidColor(BastionColors.Violet400),
+                    cursorBrush = SolidColor(BastionColors.Bone),
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
             Box(
                 modifier = Modifier
-                    .clip(BastionShapes.RadiusSm)
-                    .background(if (streaming) BastionColors.Obsidian200 else BastionColors.Violet400)
+                    .blackGlass(edge = if (streaming || prompt.isBlank()) GlassEdge.Disabled else GlassEdge.Active)
                     .clickable(enabled = !streaming && prompt.isNotBlank()) {
                         onSendPrompt(selectedModel, prompt)
                         prompt = ""
@@ -138,7 +137,7 @@ fun HttpHarnessSheet(
                 Text(
                     text = if (streaming) "..." else "Send",
                     style = BastionType.Label,
-                    color = if (streaming) BastionColors.Steel400 else BastionColors.OnViolet
+                    color = if (streaming || prompt.isBlank()) BastionColors.Steel400 else BastionColors.Bone
                 )
             }
         }

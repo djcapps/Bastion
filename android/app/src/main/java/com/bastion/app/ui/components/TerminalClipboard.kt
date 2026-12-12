@@ -12,7 +12,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.bastion.app.ui.theme.GlassAlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -53,7 +53,7 @@ internal fun SelectLinesDialog(data: CopyLines, title: String, onDismiss: () -> 
         Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
         onDismiss()
     }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Select lines · $title", style = BastionType.Heading) },
         text = {
@@ -67,7 +67,7 @@ internal fun SelectLinesDialog(data: CopyLines, title: String, onDismiss: () -> 
                         Text(
                             line.ifEmpty { " " }, style = BastionType.Term,
                             modifier = Modifier.fillMaxWidth()
-                                .background(if (inRange) BastionColors.VioletWash else BastionColors.Void)
+                                .background(if (inRange) BastionColors.Selection else BastionColors.Void)
                                 .drawBehind {
                                     if (inRange) drawRect(BastionColors.Bone, size = Size(2.dp.toPx(), size.height))
                                 }
@@ -110,7 +110,7 @@ internal fun encodePaste(text: String, bracketed: Boolean): ByteArray {
 internal fun PastePreview(
     title: String, text: String, onConfirm: () -> Unit, onDismiss: () -> Unit, submit: Boolean = false
 ) {
-    AlertDialog(onDismissRequest = onDismiss,
+    GlassAlertDialog(onDismissRequest = onDismiss,
         title = { Text(if (submit) "Send to $title?" else "Paste into $title?", style = BastionType.Heading) },
         text = {
             Column {

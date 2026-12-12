@@ -32,7 +32,7 @@ internal fun SessionNotice(
     tab: TerminalTab, connecting: Boolean, onRetry: () -> Unit, onOutput: () -> Unit, onRecover: () -> Unit
 ) {
     val ended = tab.state == SessionState.ENDED
-    Row(Modifier.fillMaxWidth().background(BastionColors.Obsidian100).padding(start = 12.dp, end = 4.dp),
+    Row(Modifier.fillMaxWidth().background(BastionColors.Void).padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(when {
@@ -73,15 +73,15 @@ internal fun TerminalMemoryDialog(
     var confirmOff by remember { mutableStateOf(false) }
     val attached = tab.state == SessionState.ATTACHED && !tab.closePending
     val ended = tab.state == SessionState.ENDED
-    if (confirmOff) AlertDialog(onDismissRequest = { confirmOff = false },
+    if (confirmOff) GlassAlertDialog(onDismissRequest = { confirmOff = false },
         title = { Text("Delete saved output?") },
         text = { Text("This turns off saving for this tab. The live shell and AI conversations stay on the host.") },
         confirmButton = { TextButton(onClick = { confirmOff = false; onMemory(0) }) { Text("Delete and turn off") } },
         dismissButton = { TextButton(onClick = { confirmOff = false }) { Text("Cancel") } })
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.padding(10.dp).widthIn(max = 540.dp).fillMaxWidth().heightIn(max = 640.dp)
-            .fillMaxHeight().imePadding(), shape = BastionShapes.RadiusSm, color = BastionColors.Obsidian100,
-            border = BorderStroke(1.dp, BastionColors.Hairline)) {
+            .fillMaxHeight().imePadding(), shape = BastionShapes.RadiusSm, color = BastionColors.Void,
+            border = glassBorder) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -93,7 +93,7 @@ internal fun TerminalMemoryDialog(
                 Row(Modifier.fillMaxWidth()) {
                     MemoryPage.entries.forEach { item ->
                         Tab(selected = page == item, onClick = { page = item }, modifier = Modifier.weight(1f)
-                            .background(if (page == item) BastionColors.VioletWash else BastionColors.Obsidian100),
+                            .then(if (page == item) Modifier.blackGlass(edge = GlassEdge.Active) else Modifier),
                             text = { Text(item.name, style = BastionType.Term, maxLines = 1,
                                 color = if (page == item) BastionColors.Bone else BastionColors.Steel300) })
                     }

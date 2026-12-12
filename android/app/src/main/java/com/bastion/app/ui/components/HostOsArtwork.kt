@@ -1,6 +1,5 @@
 package com.bastion.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -32,6 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.bastion.app.data.HostOsLogo
 import com.bastion.app.data.HostSnapshotData
 import com.bastion.app.data.SavedHost
+import com.bastion.app.ui.theme.glassBorder
 import com.bastion.app.ui.theme.BastionColors
 import com.bastion.app.ui.theme.BastionShapes
 import com.bastion.app.ui.theme.BastionType
@@ -63,7 +63,7 @@ internal fun systemInk(logo: HostOsLogo): Color =
 @Composable
 internal fun HostOsArtwork(logo: HostOsLogo, osLabel: String, host: SavedHost, snapshot: HostSnapshotData?,
     panelSize: Dp? = null) {
-    val tint = panelSize?.let { systemInk(logo) }
+    val tint = systemInk(logo)
     var expanded by rememberSaveable(host.id) { mutableStateOf(false) }
     Box(
         Modifier.size(width = panelSize ?: 100.dp, height = panelSize ?: 88.dp)
@@ -72,7 +72,7 @@ internal fun HostOsArtwork(logo: HostOsLogo, osLabel: String, host: SavedHost, s
         contentAlignment = Alignment.Center
     ) {
         if (panelSize == null) {
-            OsMark(logo, false, Modifier.fillMaxSize().padding(start = 2.dp, top = 3.dp, end = 16.dp, bottom = 3.dp))
+            OsMark(logo, false, Modifier.fillMaxSize().padding(start = 2.dp, top = 3.dp, end = 16.dp, bottom = 3.dp), tint)
         } else {
             OsMark(logo, panelSize >= 90.dp, Modifier.fillMaxSize().padding(3.dp), tint)
         }
@@ -89,7 +89,7 @@ internal fun HostOsArtwork(logo: HostOsLogo, osLabel: String, host: SavedHost, s
                     .semantics { paneTitle = "Workstation details" },
                 shape = BastionShapes.RadiusSm,
                 color = BastionColors.Void,
-                border = BorderStroke(1.dp, BastionColors.Hairline)
+                border = glassBorder
             ) {
                 Column {
                     Row(

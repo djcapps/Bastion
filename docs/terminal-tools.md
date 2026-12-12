@@ -1,4 +1,4 @@
-# Terminal controls in Bastion 1.1.3
+# Terminal controls in Bastion 1.1.4
 
 ## Physical keyboard
 
@@ -11,6 +11,10 @@
 These tab shortcuts work in a terminal, Write or Chat. Holding T opens one tab per press. A second tab with the same default name gets a number. Tap a tab to return to its process and draft.
 
 A new remote tab starts in the workstation's default directory. If PowerShell is running Codex, Claude, SSH or another program, Ctrl+T starts fresh PowerShell. The shortcut does not replay commands or copy drafts. If the active session is unavailable or the workstation no longer advertises that shell, choose a shell from the Deck. To send the literal Ctrl+T control character to a terminal program, use the on-screen CTRL key and type t in direct input.
+
+## OLED display
+
+The Deck, terminal bars, menus and dialogs use true black backgrounds. The active tab and selected keys have brighter edges. Workstation artwork uses the operating system’s colors. The terminal keeps the colors supplied by each program, and the on-screen keyboard uses its own Android theme.
 
 ## Unfolded terminal
 
