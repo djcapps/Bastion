@@ -48,7 +48,7 @@ jobs:
             archive: targz
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
@@ -112,7 +112,7 @@ jobs:
           chmod +x "stage/${{ matrix.bin }}"
           tar -czf "dist/${{ matrix.asset }}" -C stage "${{ matrix.bin }}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
@@ -135,25 +135,24 @@ jobs:
 
   android:
     needs: signing
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
       - name: Test Play package verifier
         run: python3 scripts/test-verify-play.py
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
       - name: Build both JNI libraries
         run: |
-          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.2.12479018"
           export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT" ANDROID_NDK="$ANDROID_NDK_ROOT"
           bash scripts/build-rdp.sh
@@ -203,7 +202,7 @@ jobs:
           # Even strict verification can exit zero for a completely unsigned archive.
           jarsigner -J-Duser.language=en -verify -strict "${trust[@]}" dist/bastion-android.aab apk |
             grep -Fx 'jar verified.'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: needs.signing.outputs.configured == 'true'
         with:
           name: android-signed
@@ -217,7 +216,7 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
