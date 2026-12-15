@@ -1,33 +1,113 @@
 use bastion_proto::{DiskInfo, HarnessInfo, HarnessKind, HostSnapshot, ShellInfo, UpsInfo};
-use std::io::{BufRead, BufReader, Write};
-use std::net::{IpAddr, TcpStream};
+use std::net::IpAddr;
 use std::path::PathBuf;
-use std::process::Command;
-use std::time::Duration;
-use sysinfo::{Disks, Networks, System};
+use std::time::{Duration, Instant};
+use sysinfo::{Disks, MemoryRefreshKind, Networks, System, MINIMUM_CPU_UPDATE_INTERVAL};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::sync::{oneshot, Mutex, Semaphore};
+
+// Coalesce phones that connect or poll together. Only ordinary local inventory
+// goes here. Read listener details and authenticated data separately every time.
+static INVENTORY: Mutex<Option<(Instant, HostSnapshot)>> = Mutex::const_new(None);
 
 pub async fn collect_snapshot() -> HostSnapshot {
-    // Run blocking sysinfo + nvidia-smi + shell/harness scan on blocking pool
-    let mut snap = tokio::task::spawn_blocking(collect_sync)
-        .await
-        .unwrap_or_else(|_| empty_snapshot());
+    let mut cached = INVENTORY.lock().await;
+    let mut host = if let Some((_, host)) = cached
+        .as_ref()
+        .filter(|(at, _)| at.elapsed() < Duration::from_millis(500))
+    {
+        host.clone()
+    } else {
+        static GPU: Semaphore = Semaphore::const_new(1);
+        static DISKS: Semaphore = Semaphore::const_new(1);
+        static TOOLS: Semaphore = Semaphore::const_new(1);
+        let (mut host, gpu, disks, tools, ups, http) = tokio::join!(
+            local_host(),
+            optional_sample(&GPU, crate::gpu::sample),
+            optional_sample(&DISKS, detect_disks),
+            optional_sample(&TOOLS, || (
+                detect_shells(),
+                detect_cli_harnesses(),
+                detect_runtimes()
+            )),
+            detect_nut_ups(3493),
+            detect_http_harnesses(),
+        );
+        host.gpus = gpu;
+        host.disks = disks;
+        (host.shells, host.harnesses, host.runtimes) = tools;
+        host.harnesses.extend(http);
+        host.ups = ups;
+        if host.ups.is_some() {
+            host.runtimes.push("ups".into());
+        }
+        *cached = Some((Instant::now(), host.clone()));
+        host
+    };
+    host.rdp_port = crate::desktop::port();
+    host
+}
 
-    // Probe local HTTP AI endpoints concurrently with ultra-short timeout (180ms)
-    let http_harnesses = detect_http_harnesses().await;
-    snap.harnesses.extend(http_harnesses);
-    snap
+// Vendor commands and disconnected drives can block indefinitely. Keep at
+// most one worker per probe, even after a timeout or a cancelled connection.
+// Detached workers also cannot hold up the CLI's Tokio runtime on shutdown.
+async fn optional_sample<T: Default + Send + 'static>(
+    gate: &'static Semaphore,
+    sample: impl FnOnce() -> T + Send + 'static,
+) -> T {
+    let Ok(permit) = gate.try_acquire() else {
+        return T::default();
+    };
+    let (send, receive) = oneshot::channel();
+    let _ = std::thread::Builder::new().spawn(move || {
+        let _permit = permit;
+        let _ = send.send(sample());
+    });
+    tokio::time::timeout(Duration::from_millis(650), receive)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default()
 }
 
 pub async fn authenticated_snapshot() -> HostSnapshot {
     let (mut host, cluster) = tokio::join!(collect_snapshot(), crate::proxmox::snapshot());
     host.proxmox = cluster;
+    host.rdp_fingerprint = crate::desktop::fingerprint(host.rdp_port);
     host
 }
 
-fn empty_snapshot() -> HostSnapshot {
+async fn local_host() -> HostSnapshot {
+    let mut host = tokio::task::spawn_blocking(collect_sync)
+        .await
+        .unwrap_or_else(|_| base_snapshot());
+
+    if host.tailscale_ip.is_none() && !crate::config::loopback_only() {
+        let mut cmd = tokio::process::Command::new("tailscale");
+        cmd.args(["ip", "-4"]).kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        if let Ok(Ok(out)) = tokio::time::timeout(Duration::from_millis(400), cmd.output()).await {
+            if out.status.success() {
+                host.tailscale_ip = String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .next()
+                    .and_then(|s| s.trim().parse::<std::net::Ipv4Addr>().ok())
+                    .filter(|ip| matches!(ip.octets(), [100, 64..=127, ..]))
+                    .map(|ip| ip.to_string());
+            }
+        }
+    }
+    host
+}
+
+fn base_snapshot() -> HostSnapshot {
     let os = crate::host_os::current();
+    let (lan_ip, tailscale_ip, macs) = detect_network();
     HostSnapshot {
-        host_name: "Unknown".into(),
+        host_name: crate::config::hostname_str(),
+        rdp_port: None,
+        rdp_fingerprint: None,
         os_name: os.name.clone(),
         os_id: Some(os.id.clone()),
         cpu_model: String::new(),
@@ -35,10 +115,10 @@ fn empty_snapshot() -> HostSnapshot {
         cpu_pct: 0.0,
         ram_used_gb: 0.0,
         ram_total_gb: 0.0,
-        uptime_secs: 0,
-        lan_ip: None,
-        tailscale_ip: None,
-        macs: Vec::new(),
+        uptime_secs: System::uptime(),
+        lan_ip,
+        tailscale_ip,
+        macs,
         gpus: Vec::new(),
         disks: Vec::new(),
         ups: None,
@@ -54,60 +134,31 @@ fn empty_snapshot() -> HostSnapshot {
 }
 
 fn collect_sync() -> HostSnapshot {
-    let mut sys = System::new_all();
-    sys.refresh_cpu_usage();
-    std::thread::sleep(Duration::from_millis(120));
-    sys.refresh_cpu_usage();
-    sys.refresh_memory();
-
-    let host_name = System::host_name().unwrap_or_else(|| "BastionHost".into());
-    let os = crate::host_os::current();
-
-    let cpu_model = sys
+    // Reuse CPU counters between polls. Only a first reading or a long idle
+    // interval needs a fresh baseline. Process and swap data are never read.
+    static SYSTEM: std::sync::Mutex<Option<(System, Instant)>> = std::sync::Mutex::new(None);
+    let mut host = base_snapshot();
+    let mut state = SYSTEM.lock().unwrap_or_else(|e| e.into_inner());
+    let (sys, last) = state.get_or_insert_with(|| (System::new(), Instant::now()));
+    if sys.cpus().is_empty() || last.elapsed() > Duration::from_secs(12) {
+        sys.refresh_cpu_usage();
+        std::thread::sleep(MINIMUM_CPU_UPDATE_INTERVAL);
+    }
+    if last.elapsed() >= MINIMUM_CPU_UPDATE_INTERVAL {
+        sys.refresh_cpu_usage();
+        *last = Instant::now();
+    }
+    sys.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+    host.cpu_model = sys
         .cpus()
         .first()
-        .map(|c| c.brand().trim().to_string())
+        .map(|c| c.brand().trim().to_owned())
         .unwrap_or_default();
-    let cpu_threads = sys.cpus().len() as u16;
-    let cpu_pct = sys.global_cpu_usage();
-    let ram_used_gb = sys.used_memory() as f32 / (1024.0 * 1024.0 * 1024.0);
-    let ram_total_gb = sys.total_memory() as f32 / (1024.0 * 1024.0 * 1024.0);
-    let uptime_secs = System::uptime();
-
-    let (lan_ip, tailscale_ip, macs) = detect_network();
-    let gpus = crate::gpu::sample();
-    let disks = detect_disks();
-    let ups = detect_nut_ups();
-    let shells = detect_shells();
-    let harnesses = detect_cli_harnesses();
-    let runtimes = detect_runtimes(ups.is_some());
-    let default_cwd = dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .to_string_lossy()
-        .into_owned();
-
-    HostSnapshot {
-        host_name,
-        os_name: os.name.clone(),
-        os_id: Some(os.id.clone()),
-        cpu_model,
-        cpu_threads,
-        cpu_pct,
-        ram_used_gb,
-        ram_total_gb,
-        uptime_secs,
-        lan_ip,
-        tailscale_ip,
-        macs,
-        gpus,
-        disks,
-        ups,
-        proxmox: None,
-        shells,
-        harnesses,
-        runtimes,
-        default_cwd,
-    }
+    host.cpu_threads = sys.cpus().len().max(1) as u16;
+    host.cpu_pct = sys.global_cpu_usage();
+    host.ram_used_gb = sys.used_memory() as f32 / (1u64 << 30) as f32;
+    host.ram_total_gb = sys.total_memory() as f32 / (1u64 << 30) as f32;
+    host
 }
 
 /// Produce a short human-readable CPU label for compact QR encoding (e.g. "Ryzen 9 9950X 32T").
@@ -123,11 +174,7 @@ pub fn compact_cpu_label(raw: &str, threads: u16) -> String {
         .replace("Processor", "")
         .replace("CPU", "");
     let compact: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    let trimmed = if compact.len() > 24 {
-        compact[..24].trim().to_string()
-    } else {
-        compact
-    };
+    let trimmed = compact[..compact.floor_char_boundary(24)].trim();
     if trimmed.is_empty() {
         format!("{}T", threads)
     } else {
@@ -135,7 +182,7 @@ pub fn compact_cpu_label(raw: &str, threads: u16) -> String {
     }
 }
 
-fn detect_runtimes(has_ups: bool) -> Vec<String> {
+fn detect_runtimes() -> Vec<String> {
     let mut rt = Vec::new();
     #[cfg(windows)]
     let checks: &[(&str, &[&str])] = &[
@@ -157,13 +204,13 @@ fn detect_runtimes(has_ups: bool) -> Vec<String> {
             rt.push(tag.to_string());
         }
     }
-    if has_ups {
-        rt.push("ups".to_string());
-    }
     rt
 }
 
 pub fn detect_network() -> (Option<String>, Option<String>, Vec<String>) {
+    if crate::config::loopback_only() {
+        return (Some("127.0.0.1".into()), None, vec![]);
+    }
     let networks = Networks::new_with_refreshed_list();
     let mut lan_ip: Option<String> = None;
     let mut ts_ip: Option<String> = None;
@@ -201,22 +248,6 @@ pub fn detect_network() -> (Option<String>, Option<String>, Vec<String>) {
                     if mac != "00:00:00:00:00:00" && !mac.is_empty() && !macs.contains(&mac) {
                         macs.push(mac);
                     }
-                }
-            }
-        }
-    }
-
-    if ts_ip.is_none() {
-        if let Ok(out) = Command::new("tailscale").args(["ip", "-4"]).output() {
-            if out.status.success() {
-                let ip = String::from_utf8_lossy(&out.stdout)
-                    .lines()
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_string();
-                if ip.starts_with("100.") {
-                    ts_ip = Some(ip);
                 }
             }
         }
@@ -263,34 +294,31 @@ fn is_wsl_system_mount(path: &std::path::Path) -> bool {
         || path.to_str().is_some_and(|p| p.starts_with("/usr/src/linux-headers-"))
 }
 
-#[cfg(test)]
-mod disk_tests {
-    use super::*;
-    #[test]
-    fn wsl_plumbing_excluded_but_user_volumes_retained() {
-        for path in ["/usr/lib/wsl/drivers", "/mnt/wslg/distro", "/usr/lib/modules/kernel", "/usr/src/linux-headers-6.1"] {
-            assert!(is_wsl_system_mount(path.as_ref()));
-        }
-        for path in ["/", "/mnt/c", "/mnt/e", "/mnt/wsl-data"] {
-            assert!(!is_wsl_system_mount(path.as_ref()));
-        }
-    }
+async fn detect_nut_ups(port: u16) -> Option<UpsInfo> {
+    // Bound the entire conversation, including a peer that never finishes a line.
+    tokio::time::timeout(Duration::from_millis(250), read_ups(port))
+        .await
+        .ok()?
 }
 
-fn detect_nut_ups() -> Option<UpsInfo> {
-    let addr = "127.0.0.1:3493".parse().ok()?;
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(200)).ok()?;
-    stream.set_read_timeout(Some(Duration::from_millis(250))).ok()?;
-    stream.write_all(b"LIST VAR apc\n").ok()?;
-    let reader = BufReader::new(stream);
+async fn read_ups(port: u16) -> Option<UpsInfo> {
+    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .ok()?;
+    stream.write_all(b"LIST VAR apc\n").await.ok()?;
+    let mut lines = BufReader::new(stream.take(64 * 1024)).lines();
     let mut status = String::new();
     let mut charge = 0u8;
     let mut watts = 0u32;
     let mut runtime = 0u32;
     let mut nom_power = 0f32;
     let mut load_pct = 0f32;
-    for line in reader.lines().map_while(Result::ok) {
-        if line.starts_with("END LIST") || line.starts_with("ERR") {
+    loop {
+        let line = lines.next_line().await.ok()??;
+        if line.starts_with("ERR") {
+            return None;
+        }
+        if line.starts_with("END LIST") {
             break;
         }
         if let Some(rest) = line.strip_prefix("VAR apc ") {
@@ -302,7 +330,9 @@ fn detect_nut_ups() -> Option<UpsInfo> {
                     "ups.realpower" => watts = val.parse::<f32>().unwrap_or(0.0).round() as u32,
                     "ups.realpower.nominal" => nom_power = val.parse::<f32>().unwrap_or(0.0),
                     "ups.load" => load_pct = val.parse::<f32>().unwrap_or(0.0),
-                    "battery.runtime" => runtime = (val.parse::<f32>().unwrap_or(0.0) / 60.0).round() as u32,
+                    "battery.runtime" => {
+                        runtime = (val.parse::<f32>().unwrap_or(0.0) / 60.0).round() as u32
+                    }
                     _ => {}
                 }
             }
@@ -429,6 +459,8 @@ fn detect_cli_harnesses() -> Vec<HarnessInfo> {
 
 async fn detect_http_harnesses() -> Vec<HarnessInfo> {
     let client = match reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_millis(220))
         .build()
     {
@@ -538,4 +570,98 @@ async fn detect_http_harnesses() -> Vec<HarnessInfo> {
         .into_iter()
         .flatten()
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cpu_labels_keep_whole_characters_and_thread_counts() {
+        let prefix = "abcdefghijklmnopqrstuvw";
+        assert_eq!(
+            compact_cpu_label(&format!("{prefix}é CPU"), 8),
+            format!("{prefix} 8T")
+        );
+        assert_eq!(
+            compact_cpu_label("AMD Ryzen 9 9950X 16-Core Processor", 32),
+            "Ryzen 9 9950X 32T"
+        );
+        assert_eq!(compact_cpu_label("CPU", 4), "4T");
+    }
+
+    #[tokio::test]
+    async fn a_stuck_probe_cannot_queue_more_workers() {
+        static GATE: Semaphore = Semaphore::const_new(1);
+        let (release, blocked) = std::sync::mpsc::channel();
+        let probe = optional_sample(&GATE, move || {
+            let _ = blocked.recv();
+            1
+        });
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(3), probe)
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(optional_sample(&GATE, || 2).await, 0);
+        release.send(()).unwrap();
+        drop(
+            tokio::time::timeout(Duration::from_secs(3), GATE.acquire())
+                .await
+                .unwrap()
+                .unwrap(),
+        );
+        assert_eq!(optional_sample(&GATE, || 3).await, 3);
+    }
+
+    #[tokio::test]
+    async fn a_partial_ups_response_expires_and_the_next_query_works() {
+        let server = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let port = server.local_addr().unwrap().port();
+        let responder = tokio::spawn(async move {
+            for complete in [false, true] {
+                let (mut client, _) = server.accept().await.unwrap();
+                let mut request = [0; 13];
+                client.read_exact(&mut request).await.unwrap();
+                assert_eq!(&request, b"LIST VAR apc\n");
+                client
+                    .write_all(b"VAR apc ups.status \"OL\"\nVAR apc battery.charge \"86\"\n")
+                    .await
+                    .unwrap();
+                if complete {
+                    client.write_all(b"END LIST VAR apc\n").await.unwrap();
+                } else {
+                    let _ = client.read_u8().await;
+                }
+            }
+        });
+        assert!(
+            tokio::time::timeout(Duration::from_secs(3), detect_nut_ups(port))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let ups = detect_nut_ups(port).await.unwrap();
+        assert_eq!(ups.charge_pct, 86);
+        assert!(!ups.on_battery);
+        responder.await.unwrap();
+    }
+
+    #[test]
+    fn wsl_plumbing_excluded_but_user_volumes_retained() {
+        for path in [
+            "/usr/lib/wsl/drivers",
+            "/mnt/wslg/distro",
+            "/usr/lib/modules/kernel",
+            "/usr/src/linux-headers-6.1",
+        ] {
+            assert!(is_wsl_system_mount(path.as_ref()));
+        }
+        for path in ["/", "/mnt/c", "/mnt/e", "/mnt/wsl-data"] {
+            assert!(!is_wsl_system_mount(path.as_ref()));
+        }
+    }
 }

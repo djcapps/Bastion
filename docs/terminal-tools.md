@@ -1,4 +1,4 @@
-# Terminal controls in Bastion 1.1.4
+# Terminal controls in Bastion 1.2.0
 
 ## Physical keyboard
 
@@ -11,6 +11,14 @@
 These tab shortcuts work in a terminal, Write or Chat. Holding T opens one tab per press. A second tab with the same default name gets a number. Tap a tab to return to its process and draft.
 
 A new remote tab starts in the workstation's default directory. If PowerShell is running Codex, Claude, SSH or another program, Ctrl+T starts fresh PowerShell. The shortcut does not replay commands or copy drafts. If the active session is unavailable or the workstation no longer advertises that shell, choose a shell from the Deck. To send the literal Ctrl+T control character to a terminal program, use the on-screen CTRL key and type t in direct input.
+
+## Phone console
+
+Open **Deck options → Local console** to run built-in diagnostics without a remote shell. Enter `help` for the command list. Use Up and Down for history, Left and Right to edit a line, and Home and End to jump to either end. Ctrl+U removes text to the left of the cursor and Ctrl+K removes text to the right. **Write** opens a separate editor. A network check runs off the screen’s input thread, and each tab processes submitted lines in order.
+
+`hosts` lists the saved workstations. `ping Studio` checks a paired machine named Studio at its last working address and configured agent port. An explicit port such as `ping Studio:3389` checks TCP reachability only. Use unique names to distinguish machines. A successful check does not verify the computer’s identity or sign in.
+
+Phone consoles have their own macro buttons for built-in commands. Workstation macros stay on workstation tabs. **Recent** inserts a local command without running it.
 
 ## OLED display
 

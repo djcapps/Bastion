@@ -32,7 +32,7 @@ object BastionNative {
     external fun termSnapshot(
         termId: Long,
         scrollOffset: Int,
-        outGlyphs: CharArray,
+        outGlyphs: IntArray, // One Unicode scalar per cell
         outFg: IntArray,
         outBg: IntArray,
         outMeta: IntArray // [cols, rows, cursor_col, cursor_row, cursor_visible, scrollback_len]
@@ -80,6 +80,7 @@ object BastionNative {
         prompt: String
     ): Boolean
     external fun agentCloseShell(connId: Long, termId: Long)
+    external fun agentIsConnected(connId: Long): Boolean
     external fun agentDisconnect(connId: Long)
 
     // --- Batched Event Queue ---

@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import android.widget.Toast
 import androidx.core.content.edit
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,6 +55,8 @@ internal fun TerminalScreen(
     memoryErrors: Map<Long, String>,
     connecting: Set<String>,
     onRetry: (TerminalTab) -> Unit,
+    onDesktop: (SavedHost) -> Unit,
+    desktopVisible: Boolean,
     onRecover: (TerminalTab, Recovery) -> Unit,
     onRetention: (TerminalTab, Int) -> Unit,
     onMemory: (TerminalTab, Int) -> Unit,
@@ -93,8 +96,10 @@ internal fun TerminalScreen(
         return true
     }
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    DisposableEffect(keyboard) { onDispose { keyboard?.hide() } }
+    val latestDesktop by rememberUpdatedState(desktopVisible)
+    DisposableEffect(keyboard) { onDispose { if (!latestDesktop) keyboard?.hide() } }
     val prefs = remember(context) { context.getSharedPreferences("terminal_tools", 0) }
     var pins by remember { mutableStateOf(Shortcut.restore(prefs.getString("pins", "").orEmpty())) }
     var customTab by remember { mutableStateOf<TerminalTab?>(null) }
@@ -107,7 +112,8 @@ internal fun TerminalScreen(
     var scrollOffset by remember(activeTab?.termId) { mutableIntStateOf(0) }
     var memoryPage by remember(activeTab?.termId) { mutableStateOf<MemoryPage?>(null) }
     LaunchedEffect(activeTab?.termId, activeTab?.state) {
-        if (activeTab?.state == SessionState.ATTACHED) scrollOffset = 0 else keyboard?.hide()
+        if (activeTab?.state == SessionState.ATTACHED) scrollOffset = 0
+        else if (!desktopVisible) keyboard?.hide()
     }
     var selection by remember(activeTab?.termId) { mutableStateOf<CopyLines?>(null) }
     var pendingPaste by remember(activeTab?.termId, activeTab?.state) { mutableStateOf<String?>(null) }
@@ -174,30 +180,28 @@ internal fun TerminalScreen(
     var ctrlArmed by remember(activeTab?.termId, activeTab?.state) { mutableStateOf(false) }
     var altArmed by remember(activeTab?.termId, activeTab?.state) { mutableStateOf(false) }
     var closing by remember { mutableStateOf<TerminalTab?>(null) }
-    var inputViewRef by remember { mutableStateOf<TerminalInputView?>(null) }
-
-    // Keep latest callbacks bound into native TerminalInputView cleanly
-    val latestTab by rememberUpdatedState(activeTab)
-    val latestWrite by rememberUpdatedState(promptBarOpen)
-    LaunchedEffect(inputViewRef, activeTab?.termId, activeTab?.state, promptBarOpen) {
-        if (promptBarOpen) return@LaunchedEffect
+    var addingMacro by remember(activeTab?.termId, activeTab?.state) { mutableStateOf(false) }
+    val rawInput = activeTab?.state == SessionState.ATTACHED && !reading && !promptBarOpen && !addingMacro
+    var inputViewRef by remember(activeTab?.termId, activeTab?.connId, activeTab?.epoch, rawInput) {
+        mutableStateOf<TerminalInputView?>(null)
+    }
+    var tappedTerminal by remember(activeTab?.termId, desktopVisible) { mutableStateOf(false) }
+    LaunchedEffect(inputViewRef, desktopVisible) {
         val view = inputViewRef ?: return@LaunchedEffect
-        if (activeTab?.state == SessionState.ATTACHED) {
-            val id = activeTab.termId
-            // The outgoing Compose editor can hide its IME on disposal. Refocus after that frame.
-            withFrameNanos { }
-            view.post {
-                if (!latestWrite && view.isAttachedToWindow && view.isEnabled && latestTab?.termId == id &&
-                    latestTab?.state == SessionState.ATTACHED) view.focusAndShowKeyboard()
-            }
+        if (desktopVisible && !tappedTerminal) {
+            view.clearFocus()
+            return@LaunchedEffect
         }
+        // Let the outgoing Write editor dispose its IME. A tab switch cancels this effect.
+        withFrameNanos { }
+        view.focusAndShowKeyboard()
+        tappedTerminal = false
     }
     fun sendArrow(tab: TerminalTab, direction: Char, ctrl: Boolean = false, alt: Boolean = false, shift: Boolean = false) {
-        if (tab.kind == SessionKind.AGENT) {
-            onSendBytes(tab, TerminalKeys.arrow(direction, ctrl || ctrlArmed, alt || altArmed, shift))
-        } else {
-            Toast.makeText(context, "Arrow shortcuts need a workstation shell", Toast.LENGTH_SHORT).show()
-        }
+        val keys = if (tab.kind == SessionKind.AGENT)
+            TerminalKeys.arrow(direction, ctrl || ctrlArmed, alt || altArmed, shift)
+        else TerminalKeys.arrow(direction)
+        onSendBytes(tab, keys)
         ctrlArmed = false
         altArmed = false
     }
@@ -223,6 +227,7 @@ internal fun TerminalScreen(
     fun toggleChat() {
         ctrlArmed = false
         altArmed = false
+        addingMacro = false
         chat = !chat
         promptBarOpen = chat
         scrollOffset = 0
@@ -242,7 +247,10 @@ internal fun TerminalScreen(
             title = { Text(if (deleting) "Delete @${macro.name}?" else "Run @${macro.name}?", maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (deleting) "Remove this saved command from all tabs."
+                    Text(if (deleting) {
+                        if (activeTab.kind == SessionKind.LOCAL) "Remove this command from all phone consoles."
+                        else "Remove this command from all workstation tabs."
+                    }
                         else "Run in ${activeTab.nickname.ifBlank { activeTab.title }} on the current command line.", style = BastionType.Body)
                     Text(macro.command, style = BastionType.Term, modifier = Modifier.fillMaxWidth()
                         .background(BastionColors.Void).padding(12.dp))
@@ -336,6 +344,13 @@ internal fun TerminalScreen(
                 BastionPill(label = "+ Local", selected = false, onClick = onNewLocalTab)
             }
             if (activeTab?.kind == SessionKind.AGENT) {
+                hosts.find { it.id == activeTab.hostId }?.let { host ->
+                    BastionPill("RDP", onClick = {
+                        focus.clearFocus()
+                        keyboard?.hide()
+                        onDesktop(host)
+                    })
+                }
                 TextButton(onClick = { keyboard?.hide(); memoryPage = MemoryPage.Session },
                     modifier = Modifier.padding(end = 4.dp)) { Text("Memory", style = BastionType.Label) }
             }
@@ -367,30 +382,33 @@ internal fun TerminalScreen(
                             onTapFocus = {
                                 if (!reading && activeTab.state == SessionState.ATTACHED) {
                                     scrollOffset = 0
-                                    promptBarOpen = false
-                                    inputViewRef?.focusAndShowKeyboard()
+                                    if (promptBarOpen || addingMacro) {
+                                        tappedTerminal = true
+                                        promptBarOpen = false
+                                        addingMacro = false
+                                    } else inputViewRef?.focusAndShowKeyboard()
                                 }
                             }
                         )
 
-                        // Bind handlers to the current tab, including one-shot modifiers.
-                        AndroidView(
-                            factory = { TerminalInputView(it) },
-                            update = { view ->
-                                view.onShortcut = ::handleShortcut
-                                view.onCommitText = { sendTextWithMods(activeTab, it) }
-                                view.onBackspace = { onSendBytes(activeTab, byteArrayOf(TerminalKeys.BACKSPACE)) }
-                                view.onEnter = { onSendBytes(activeTab, byteArrayOf(13)) }
-                                view.onTab = { onRequestComplete(activeTab) }
-                                view.onEscape = { onSendBytes(activeTab, byteArrayOf(27)) }
-                                view.onArrow = { dir, ctrl, alt, shift -> sendArrow(activeTab, dir, ctrl, alt, shift) }
-                                view.onPasteText = { requestPaste(it) }
-                                view.onPasteClipboard = ::pasteClipboard
-                                view.isEnabled = activeTab.state == SessionState.ATTACHED && !reading
-                                inputViewRef = view
-                            },
-                            modifier = Modifier.size(1.dp)
-                        )
+                        // Never rebind an old IME connection to a different shell.
+                        if (rawInput) key(activeTab.termId, activeTab.connId, activeTab.epoch) {
+                            AndroidView(
+                                factory = { TerminalInputView(it).also { view -> inputViewRef = view } },
+                                update = { view ->
+                                    view.onShortcut = ::handleShortcut
+                                    view.onCommitText = { sendTextWithMods(activeTab, it) }
+                                    view.onBackspace = { onSendBytes(activeTab, byteArrayOf(TerminalKeys.BACKSPACE)) }
+                                    view.onEnter = { onSendBytes(activeTab, byteArrayOf(13)) }
+                                    view.onTab = { onRequestComplete(activeTab) }
+                                    view.onEscape = { onSendBytes(activeTab, byteArrayOf(27)) }
+                                    view.onArrow = { dir, ctrl, alt, shift -> sendArrow(activeTab, dir, ctrl, alt, shift) }
+                                    view.onPasteText = { requestPaste(it) }
+                                    view.onPasteClipboard = ::pasteClipboard
+                                },
+                                modifier = Modifier.size(1.dp)
+                            )
+                        }
                         if (activeTab.state == SessionState.ENDED) {
                             SavedOutputFallback(activeTab, memory)
                         }
@@ -432,12 +450,16 @@ internal fun TerminalScreen(
                     ctrlArmed = ctrlArmed,
                     altArmed = altArmed,
                     promptBarOpen = promptBarOpen,
+                    addingMacro = addingMacro,
+                    onMacroEditor = { addingMacro = it },
+                    autoFocus = !desktopVisible,
                     onToggleCtrl = { ctrlArmed = !ctrlArmed },
                     onToggleAlt = { altArmed = !altArmed },
                     onTogglePromptBar = {
                         ctrlArmed = false
                         altArmed = false
                         chat = false
+                        addingMacro = false
                         promptBarOpen = !promptBarOpen
                     },
                     onApplySuggestion = { onApplySuggestion(activeTab, it) },

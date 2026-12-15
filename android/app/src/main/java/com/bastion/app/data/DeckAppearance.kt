@@ -1,6 +1,7 @@
 package com.bastion.app.data
 
 import android.content.Context
+import androidx.core.content.edit
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.nio.ByteBuffer
@@ -12,16 +13,16 @@ class DeckAppearance(context: Context) {
     private val prefs = context.getSharedPreferences("deck_appearance", Context.MODE_PRIVATE)
     var mode: ArtMode
         get() = ArtMode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: ArtMode.COMPACT
-        set(value) { prefs.edit().putString("mode", value.name).apply() }
+        set(value) { prefs.edit { putString("mode", value.name) } }
     var lastHost: String?
         get() = prefs.getString("last_host", null)
-        set(value) { prefs.edit().putString("last_host", value).apply() }
+        set(value) { prefs.edit { putString("last_host", value) } }
 
     fun hostMode(hostId: String): ArtMode? = ArtMode.entries.firstOrNull {
         it.name == prefs.getString("mode_$hostId", null)
     }
     fun setHostMode(hostId: String, mode: ArtMode?) {
-        prefs.edit().putString("mode_$hostId", mode?.name).apply()
+        prefs.edit { putString("mode_$hostId", mode?.name) }
     }
 
     private val latestSeen = mutableMapOf<String, Long>()
@@ -30,13 +31,18 @@ class DeckAppearance(context: Context) {
         val now = System.currentTimeMillis()
         latestSeen[hostId] = now
         if (now - prefs.getLong("seen_$hostId", 0L) >= 60_000L) {
-            prefs.edit().putLong("seen_$hostId", now).apply()
+            prefs.edit { putLong("seen_$hostId", now) }
         }
+    }
+
+    fun forget(hostId: String) {
+        latestSeen.remove(hostId)
+        prefs.edit { remove("mark_$hostId"); remove("seen_$hostId"); remove("mode_$hostId") }
     }
 
     fun mark(hostId: String): String? = prefs.getString("mark_$hostId", null)
     fun setMark(hostId: String, value: String?) {
-        prefs.edit().putString("mark_$hostId", value).apply()
+        prefs.edit { putString("mark_$hostId", value) }
     }
 }
 

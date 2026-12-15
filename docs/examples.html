@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Homelab examples | Bastion</title>
-  <meta name="description" content="See which Proxmox node runs a VM, watch Qwen answer a question, and check a Windows or Fedora workstation from an Android phone.">
+  <title>Android recordings and homelab examples | Bastion</title>
+  <meta name="description" content="Watch Bastion 1.2.0 on Android, from pairing to automatic reconnection. See how a phone connects to Windows, Fedora and a Proxmox cluster.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -44,6 +44,29 @@
     figcaption h3 { color: #f2f4f8; margin-bottom: 5px; }
     .recording figcaption { font-size: .92rem; }
     .recording figcaption a { display: inline-block; padding-block: 8px; }
+    .walkthrough {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 30%);
+      align-items: center; gap: clamp(28px, 5vw, 64px); scroll-margin-top: 10px;
+    }
+    .edition { color: #b8b4ef; font: 600 .75rem/1.5 ui-monospace, Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; }
+    .clip-list { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 10px; }
+    .clip {
+      display: grid; grid-template-columns: 48px 1fr 20px; gap: 16px; align-items: center;
+      padding: 12px 17px 12px 12px; border: 1px solid #2a2f36; border-radius: 12px;
+      background: linear-gradient(130deg, #101217, #070809);
+      font-size: .91rem; line-height: 1.45; color: #b8bec7; text-decoration: none;
+    }
+    .clip strong { display: block; color: #f2f4f8; font-size: 1.03rem; margin-bottom: 4px; }
+    .clip img { display: block; width: 100%; height: auto; aspect-ratio: 9/16; object-fit: contain; border: 1px solid #34383e; border-radius: 5px; }
+    .clip::after { content: ""; justify-self: center; border: 7px solid transparent; border-right: 0; border-left: 11px solid currentColor; }
+    .clip:hover { border-color: #777e89; }
+    .clip[aria-current] { background: linear-gradient(130deg, #1b1c26, #0d0d12); border-color: #8783b5; }
+    .clip[aria-current]::after { color: #c6c3ff; }
+    .player { width: 100%; max-width: max(230px, 37vh); justify-self: center; }
+    .player video { border-radius: 12px; aspect-ratio: 9/16; }
+    .player figcaption { display: flex; justify-content: center; flex-wrap: wrap; column-gap: 18px; font-size: .85rem; margin-top: 0; }
+    .player a { display: inline-flex; align-items: center; min-height: 44px; }
+    .player [role=status] { flex-basis: 100%; text-align: center; }
     .report { display: grid; grid-template-columns: minmax(0, .68fr) minmax(0, 1fr); align-items: start; gap: 28px; }
     .report .still { max-width: 564px; }
     .cluster-summary { margin-bottom: 22px; }
@@ -51,7 +74,11 @@
     @media (max-width: 660px) {
       .container { padding: 14px 16px 32px; }
       section { padding: 26px 0; }
-      .recording, .pair, .report { grid-template-columns: 1fr; }
+      .recording, .pair, .report, .walkthrough { grid-template-columns: minmax(0, 1fr); }
+      .walkthrough { gap: 18px; }
+      .player { max-width: clamp(230px, 37vh, 260px); }
+      .clip { grid-template-columns: 38px 1fr 13px; gap: 12px; padding: 12px; font-size: .87rem; }
+      .clip strong { font-size: .99rem; }
       .recording .still { max-width: 440px; }
     }
   </style>
@@ -66,12 +93,49 @@
     <header class="examples-heading">
       <h1>From my homelab</h1>
       <nav class="examples-nav" aria-label="On this page">
-        <a href="#proxmox">Proxmox</a><a href="#qwen">Qwen</a><a href="#workstations">Workstations</a><a href="#powershell">PowerShell</a>
+        <a href="#recordings">Android</a><a href="#proxmox">Proxmox</a><a href="#qwen">Qwen</a><a href="#workstations">Workstations</a><a href="#powershell">PowerShell</a>
       </nav>
     </header>
+    <section class="walkthrough" id="recordings" aria-labelledby="recordings-heading">
+      <div>
+        <p class="edition">Bastion 1.2.0 · Android</p>
+        <h2 id="recordings-heading">Screen recordings</h2>
+        <p>Choose a clip to play it here. All three are silent.</p>
+        <ul class="clip-list">
+          <li>
+            <a class="clip" href="media/120-overview.mp4" aria-current="true" aria-controls="phoneVideo">
+              <img src="media/120-setup.png" width="1080" height="1920" alt="">
+              <span><strong id="overview">Setup and pairing</strong><span id="overview-text">Open the setup guide and find the QR scanner, image picker and pairing link.</span></span>
+            </a>
+          </li>
+          <li>
+            <a class="clip" href="media/120-reconnect.mp4" aria-controls="phoneVideo">
+              <img src="media/120-deck.png" width="1080" height="1920" alt="">
+              <span><strong id="reconnect">Automatic reconnect</strong><span id="reconnect-text">Hardware details stay on the phone while the agent is offline. Live readings return without another scan.</span></span>
+            </a>
+          </li>
+          <li>
+            <a class="clip" href="media/120-console.mp4" aria-controls="phoneVideo">
+              <img src="media/120-console.png" width="1080" height="1920" alt="">
+              <span><strong id="console">Phone console</strong><span id="console-text">Run commands on Android and bring back a command from history.</span></span>
+            </a>
+          </li>
+        </ul>
+      </div>
+      <figure class="player">
+        <video id="phoneVideo" controls playsinline muted preload="metadata" width="1080" height="1920" poster="media/120-setup.png" src="media/120-overview.mp4" aria-labelledby="overview" aria-describedby="overview-text">
+          <a href="media/120-overview.mp4">Open the setup recording</a>
+        </video>
+        <figcaption>
+          <a id="fullSize" href="media/120-setup.png">Full screenshot</a>
+          <a id="downloadClip" href="media/120-overview.mp4" download>Download MP4</a>
+          <p id="playback" role="status"></p>
+        </figcaption>
+      </figure>
+    </section>
     <section id="proxmox" aria-labelledby="proxmox-heading">
       <h2 id="proxmox-heading">Cloyster, my Proxmox cluster</h2>
-      <p class="intro">I run the 1.1 source build on my Fold and my headless P920. The P920 has a read-only Proxmox token. I tap <strong>View guests</strong> on the Fold to find a VM or LXC container, see which node it's on, and check whether it's running.</p>
+      <p class="intro">I took these screenshots with the 1.1 source build on my Fold and my headless P920. The P920 has a read-only Proxmox token. I tap <strong>View guests</strong> on the Fold to find a VM or LXC container, see which node it's on, and check whether it's running.</p>
       <div class="report">
         <div>
           <figure class="cluster-summary">
@@ -147,5 +211,35 @@
   </main>
   <footer><a href="./">Install Bastion</a><a href="./privacy.html">Privacy</a></footer>
 </div>
+<script>
+  const player = document.getElementById("phoneVideo");
+  const playback = document.getElementById("playback");
+  const choices = document.querySelectorAll(".clip");
+  player.addEventListener("error", () => {
+    playback.textContent = "Can’t play this recording here. Try downloading the MP4.";
+  });
+  player.addEventListener("playing", () => { playback.textContent = ""; });
+  for (const choice of choices) {
+    choice.addEventListener("click", event => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      playback.textContent = "";
+      const title = choice.querySelector("strong").id;
+      const image = choice.querySelector("img").src;
+      for (const link of choices) link.removeAttribute("aria-current");
+      choice.setAttribute("aria-current", "true");
+      player.setAttribute("aria-labelledby", title);
+      player.setAttribute("aria-describedby", title + "-text");
+      player.poster = image;
+      player.src = choice.href;
+      document.getElementById("downloadClip").href = choice.href;
+      document.getElementById("fullSize").href = image;
+      player.play().catch(error => {
+        if (player.src === choice.href && error.name === "NotAllowedError") playback.textContent = "Tap Play on the recording to start.";
+      });
+      player.scrollIntoView({block: "nearest"});
+    });
+  }
+</script>
 </body>
 </html>

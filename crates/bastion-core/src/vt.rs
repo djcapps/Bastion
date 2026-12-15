@@ -49,7 +49,7 @@ impl Default for Cell {
     }
 }
 
-/// Flat terminal snapshot consumed by the Android canvas.
+/// Flat Android canvas buffers. Each cell carries one Unicode scalar and two ARGB ints.
 pub struct TerminalSnapshot {
     pub cols: usize,
     pub rows: usize,
@@ -57,11 +57,9 @@ pub struct TerminalSnapshot {
     pub cursor_row: usize,
     pub cursor_visible: bool,
     pub scrollback_len: usize,
-    pub title: String,
-    pub glyphs: Vec<u16>,
-    pub fg: Vec<u32>,
-    pub bg: Vec<u32>,
-    pub flags: Vec<u8>,
+    pub glyphs: Vec<i32>,
+    pub fg: Vec<i32>,
+    pub bg: Vec<i32>,
 }
 
 struct ScreenState {
@@ -402,7 +400,7 @@ impl Perform for ScreenState {
                 let next_tab = ((self.cur_col / 8) + 1) * 8;
                 self.cur_col = next_tab.min(self.cols - 1);
             }
-            0x0A | 0x0B | 0x0C => self.line_feed(),
+            0x0A..=0x0C => self.line_feed(),
             0x0D => {
                 self.wrap_pending = false;
                 self.cur_col = 0;
@@ -699,31 +697,24 @@ impl VtTerminal {
         let mut glyphs = Vec::with_capacity(total);
         let mut fg = Vec::with_capacity(total);
         let mut bg = Vec::with_capacity(total);
-        let mut flags = Vec::with_capacity(total);
 
         for r in 0..rows {
-            let line_slice: &[Cell] = if offset == 0 {
-                &self.state.grid[r]
+            let line = if r < offset {
+                &self.state.scrollback[sb_len - offset + r]
             } else {
-                let virtual_idx = sb_len - offset + r;
-                if virtual_idx < sb_len {
-                    &self.state.scrollback[virtual_idx]
-                } else {
-                    &self.state.grid[virtual_idx - sb_len]
-                }
+                &self.state.grid[r - offset]
             };
             for c in 0..cols {
-                let cell = line_slice.get(c).copied().unwrap_or_default();
+                // Scrollback rows may predate a change in column count.
+                let cell = line.get(c).copied().unwrap_or_default();
                 let (cell_fg, cell_bg) = if (cell.flags & FLAG_INVERSE) != 0 {
                     (cell.bg, cell.fg)
                 } else {
                     (cell.fg, cell.bg)
                 };
-                let code = cell.ch as u32;
-                glyphs.push(if code <= 0xFFFF { code as u16 } else { '?' as u16 });
-                fg.push(cell_fg);
-                bg.push(cell_bg);
-                flags.push(cell.flags);
+                glyphs.push(cell.ch as i32);
+                fg.push(cell_fg as i32);
+                bg.push(cell_bg as i32);
             }
         }
 
@@ -734,11 +725,9 @@ impl VtTerminal {
             cursor_row: self.state.cur_row,
             cursor_visible: self.state.cursor_visible && offset == 0,
             scrollback_len: sb_len,
-            title: self.state.title.clone(),
             glyphs,
             fg,
             bg,
-            flags,
         }
     }
 }
@@ -773,17 +762,44 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_keeps_one_cell_per_scalar_across_split_utf8() {
+        let mut vt = VtTerminal::new(10, 4);
+        let line = "A🚀𐐷界Z";
+        for byte in line.as_bytes().chunks(1) {
+            vt.feed(byte);
+        }
+        let s = vt.snapshot(0);
+        assert_eq!(&s.glyphs[..6], &[65, 0x1F680, 0x10437, 0x754C, 90, 32]);
+        assert_eq!(s.cursor_col, 5);
+        assert_eq!(vt.current_line_text(), line);
+    }
+
+    #[test]
+    fn snapshot_preserves_inverted_colors_and_pads_older_scrollback() {
+        let mut vt = VtTerminal::new(10, 4);
+        vt.feed("\x1b[31;44;7m🚀\x1b[0m\r\nB\r\nC\r\nD\r\nE".as_bytes());
+        vt.resize(12, 4);
+        let s = vt.snapshot(1);
+        assert_eq!(s.glyphs[0], 0x1F680);
+        assert_eq!(s.fg[0] as u32, ANSI_16[4]);
+        assert_eq!(s.bg[0] as u32, ANSI_16[1]);
+        assert_eq!(&s.glyphs[10..13], &[32, 32, 'B' as i32]);
+        assert_eq!((s.glyphs.len(), s.fg.len(), s.bg.len()), (48, 48, 48));
+        assert!(!s.cursor_visible);
+    }
+
+    #[test]
     fn vt_truecolor_and_alt_screen() {
         let mut vt = VtTerminal::new(40, 10);
         vt.feed(b"\x1b[38;2;126;123;184mBastion\x1b[0m\r\n");
         let s = vt.snapshot(0);
-        assert_eq!(s.glyphs[0], 'B' as u16);
-        assert_eq!(s.fg[0], 0xFF7E7BB8);
+        assert_eq!(s.glyphs[0], 'B' as i32);
+        assert_eq!(s.fg[0] as u32, 0xFF7E7BB8);
         assert_eq!(s.cursor_row, 1);
 
         vt.feed(b"\x1b[?1049hALT");
-        assert_eq!(vt.snapshot(0).glyphs[0], 'A' as u16);
+        assert_eq!(vt.snapshot(0).glyphs[0], 'A' as i32);
         vt.feed(b"\x1b[?1049l");
-        assert_eq!(vt.snapshot(0).glyphs[0], 'B' as u16);
+        assert_eq!(vt.snapshot(0).glyphs[0], 'B' as i32);
     }
 }

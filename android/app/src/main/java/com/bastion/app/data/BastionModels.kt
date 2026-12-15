@@ -2,6 +2,16 @@ package com.bastion.app.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
+
+private val validAddress = Regex("[A-Za-z0-9._:%-]{1,253}")
+internal fun String?.asEndpoint() = this?.trim()?.takeIf {
+    !it.equals("null", true) && validAddress.matches(it)
+}
+private fun JSONObject.strings(key: String): List<String> {
+    val arr = optJSONArray(key) ?: return emptyList()
+    return (0 until arr.length()).mapNotNull { (arr.opt(it) as? String)?.takeIf(String::isNotBlank) }
+}
 
 enum class HostStatus { ONLINE, WARN, CRIT, OFFLINE }
 
@@ -29,7 +39,7 @@ data class SavedHost(
     val certSha256: String = "",
     val macs: List<String> = emptyList(),
     val os: String = "unknown",
-    // Auto-detected hardware, shells, local AI, and harnesses decoded straight from QR
+    // Inventory comes from the last authenticated snapshot, or a legacy QR before the first one.
     val cpuSummary: String? = null,
     val ramGb: Int? = null,
     val knownGpus: List<String> = emptyList(),
@@ -38,10 +48,33 @@ data class SavedHost(
     val knownRuntimes: List<String> = emptyList(),
     val reportedOs: ReportedOs? = null,
     val clusterName: String? = null,
+    val rdpPort: Int? = null,
+    val lastAddress: String? = null,
+    val rdpFingerprint: String? = null,
+    val alias: String? = null,
 ) {
-    fun endpoints(): List<String> = listOfNotNull(tailscaleIp, lanIp).filter { it.isNotBlank() }
+    val label: String get() = alias ?: name
 
-    fun primaryEndpoint(): String = tailscaleIp ?: lanIp ?: "-"
+    // Only a display hint for machines with the same name. Trust always uses the full fingerprint.
+    fun displayTag(hosts: List<SavedHost>): String? {
+        val duplicates = hosts.filter { it.id != id && it.label.equals(label, ignoreCase = true) }
+        if (duplicates.isEmpty()) return null
+        val prefix = certSha256.take(6)
+        return if (duplicates.none { it.certSha256.startsWith(prefix, ignoreCase = true) }) prefix.uppercase()
+            else id.takeLast(6).uppercase()
+    }
+    fun displayLabel(hosts: List<SavedHost>) = displayTag(hosts)?.let { "$it · $label" } ?: label
+
+    fun endpoints(): List<String> = listOf(lastAddress, tailscaleIp, lanIp).mapNotNull { it.asEndpoint() }.distinct()
+
+    fun primaryEndpoint(): String = endpoints().firstOrNull() ?: "-"
+
+    // DNS is only an address hint. Native TLS still checks the entire pairing fingerprint.
+    fun agentAddresses(): List<String> {
+        val known = endpoints()
+        if (known.isEmpty() || !certSha256.matches(Regex("[a-fA-F0-9]{64}"))) return known
+        return (known + "bastion-${certSha256.take(16).lowercase()}.local").distinct()
+    }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -55,6 +88,10 @@ data class SavedHost(
         put("os_id", reportedOs?.id)
         put("os_name", reportedOs?.name)
         put("cluster_name", clusterName)
+        put("rdp_port", rdpPort)
+        put("last_address", lastAddress)
+        put("rdp_fingerprint", rdpFingerprint)
+        put("alias", alias)
         put("cpu_summary", cpuSummary ?: "")
         if (ramGb != null) put("ram_gb", ramGb)
         put("known_gpus", JSONArray(knownGpus))
@@ -64,29 +101,28 @@ data class SavedHost(
     }
 
     companion object {
-        private fun readStrList(o: JSONObject, key: String): List<String> {
-            val arr = o.optJSONArray(key) ?: return emptyList()
-            return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
-        }
-
         fun fromJson(o: JSONObject): SavedHost {
             return SavedHost(
                 id = o.getString("id").also { require(it.isNotBlank()) },
                 name = o.getString("name").also { require(it.isNotBlank()) },
-                lanIp = o.optString("lan_ip").takeIf { it.isNotBlank() },
-                tailscaleIp = o.optString("tailscale_ip").takeIf { it.isNotBlank() },
+                lanIp = o.optString("lan_ip").asEndpoint(),
+                alias = o.optString("alias").takeIf { it.isNotBlank() },
+                lastAddress = o.optString("last_address").asEndpoint(),
+                rdpFingerprint = o.optString("rdp_fingerprint").takeIf { it.matches(Regex("[A-F0-9]{64}")) },
+                tailscaleIp = o.optString("tailscale_ip").asEndpoint(),
                 port = o.optInt("port", 9842),
+                rdpPort = o.optInt("rdp_port").takeIf { it in 1..65535 },
                 certSha256 = o.getString("cert_sha256").also { require(it.matches(Regex("[0-9a-fA-F]{64}"))) },
-                macs = readStrList(o, "macs"),
+                macs = o.strings("macs"),
                 os = o.optString("os", "unknown"),
                 reportedOs = ReportedOs.fromJson(o),
                 clusterName = (o.opt("cluster_name") as? String)?.takeIf { it.isNotBlank() },
                 cpuSummary = o.optString("cpu_summary").takeIf { it.isNotBlank() && it != "null" },
                 ramGb = if (o.has("ram_gb") && !o.isNull("ram_gb")) o.optInt("ram_gb").takeIf { it > 0 } else null,
-                knownGpus = readStrList(o, "known_gpus"),
-                knownShells = readStrList(o, "known_shells"),
-                knownHarnesses = readStrList(o, "known_harnesses"),
-                knownRuntimes = readStrList(o, "known_runtimes"),
+                knownGpus = o.strings("known_gpus"),
+                knownShells = o.strings("known_shells"),
+                knownHarnesses = o.strings("known_harnesses"),
+                knownRuntimes = o.strings("known_runtimes"),
             )
         }
     }
@@ -148,9 +184,32 @@ data class HostSnapshotData(
     val shells: List<ShellOption>,
     val harnesses: List<HarnessOption>,
     val defaultCwd: String,
-    val proxmox: ProxmoxInventory? = null
+    val proxmox: ProxmoxInventory? = null,
+    val rdpPort: Int? = null,
+    val rdpFingerprint: String? = null,
+    val runtimes: List<String> = emptyList()
 ) {
-    fun updateSavedDetails(host: SavedHost) = host.copy(reportedOs = reportedOs ?: host.reportedOs, clusterName = proxmox?.name)
+    // Keep volatile readings out of the encrypted file. Missing data during a host refresh
+    // must not erase a usable address or the inventory shown when the machine sleeps.
+    fun updateSavedDetails(host: SavedHost, connectedVia: String? = null): SavedHost {
+        val nextPort = rdpPort ?: host.rdpPort
+        return host.copy(
+            reportedOs = reportedOs ?: host.reportedOs,
+            clusterName = proxmox?.name,
+            lastAddress = connectedVia.asEndpoint() ?: host.lastAddress,
+            lanIp = lanIp.asEndpoint() ?: host.lanIp,
+            tailscaleIp = tailscaleIp.asEndpoint() ?: host.tailscaleIp,
+            macs = macs.distinct().sorted().ifEmpty { host.macs },
+            cpuSummary = cpuModel.trim().takeIf { it.isNotEmpty() } ?: host.cpuSummary,
+            ramGb = ramTotalGb.takeIf { it.isFinite() && it > 0 }?.roundToInt()?.coerceAtLeast(1) ?: host.ramGb,
+            knownGpus = gpus.map { it.name }.filter(String::isNotBlank).ifEmpty { host.knownGpus },
+            knownShells = shells.map { it.label }.filter(String::isNotBlank).ifEmpty { host.knownShells },
+            knownHarnesses = harnesses.map { it.label }.filter(String::isNotBlank).ifEmpty { host.knownHarnesses },
+            knownRuntimes = runtimes.ifEmpty { host.knownRuntimes },
+            rdpPort = nextPort,
+            rdpFingerprint = rdpFingerprint ?: host.rdpFingerprint?.takeIf { nextPort == host.rdpPort }
+        )
+    }
 
     fun computedStatus(): HostStatus {
         val hotGpu = gpus.any { it.tempC >= 85 }
@@ -238,6 +297,9 @@ data class HostSnapshotData(
                 shells = shells,
                 harnesses = harnesses,
                 defaultCwd = o.optString("default_cwd", ""),
+                rdpPort = o.optInt("rdp_port").takeIf { it in 1..65535 },
+                rdpFingerprint = o.optString("rdp_fingerprint").uppercase().takeIf { it.matches(Regex("[A-F0-9]{64}")) },
+                runtimes = o.strings("runtimes"),
                 proxmox = o.optJSONObject("proxmox")?.let(ProxmoxInventory::fromJson)
             )
         }

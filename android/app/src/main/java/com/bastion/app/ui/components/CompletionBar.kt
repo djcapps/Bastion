@@ -55,6 +55,9 @@ internal fun CompletionBar(
     ctrlArmed: Boolean,
     altArmed: Boolean,
     promptBarOpen: Boolean,
+    addingMacro: Boolean,
+    onMacroEditor: (Boolean) -> Unit,
+    autoFocus: Boolean,
     onToggleCtrl: () -> Unit,
     onToggleAlt: () -> Unit,
     onTogglePromptBar: () -> Unit,
@@ -73,7 +76,6 @@ internal fun CompletionBar(
     onSendPromptLine: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var addingMacro by remember { mutableStateOf(false) }
     var macroNameDraft by remember { mutableStateOf("") }
     var macroCmdDraft by remember { mutableStateOf("") }
 
@@ -91,7 +93,7 @@ internal fun CompletionBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (suggestions.isNotEmpty()) {
+            if (suggestions.isNotEmpty() && !addingMacro) {
                 suggestions.forEachIndexed { idx, item ->
                     val highlighted = idx == 0
                     Row(
@@ -133,8 +135,10 @@ internal fun CompletionBar(
                 Box(
                     modifier = Modifier
                         .glassPill(selected = addingMacro)
-                        .clickable { addingMacro = !addingMacro }
-                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                        .clickable(role = Role.Button) { onMacroEditor(!addingMacro) }
+                        .semantics { contentDescription = if (addingMacro) "Close macro editor" else "Add macro" }
+                        .size(36.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (addingMacro) "×" else "+",
@@ -147,10 +151,15 @@ internal fun CompletionBar(
                         modifier = Modifier
                             .glassPill()
                             .combinedClickable(
+                                role = Role.Button,
+                                onClickLabel = "Preview command",
                                 onClick = { onRunMacro(m) },
+                                onLongClickLabel = "Delete macro",
                                 onLongClick = { onDeleteMacro(m) }
                             )
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .heightIn(min = 36.dp)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "@${m.name}",
@@ -172,8 +181,10 @@ internal fun CompletionBar(
                         Box(
                             modifier = Modifier
                                 .glassPill()
-                                .clickable { onRunHistory(cmd) }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .clickable(role = Role.Button, onClickLabel = "Insert command") { onRunHistory(cmd) }
+                                .heightIn(min = 36.dp)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = shortLabel,
@@ -189,6 +200,16 @@ internal fun CompletionBar(
 
         // --- Inline Add Macro Bar ---
         if (addingMacro && !promptBarOpen) {
+            val focus = remember { FocusRequester() }
+            val keyboard = LocalSoftwareKeyboardController.current
+            LaunchedEffect(focus) {
+                focus.requestFocus()
+                keyboard?.show()
+            }
+            val name = macroNameDraft.trim()
+            val command = macroCmdDraft.trim()
+            val ready = name.isNotEmpty() && command.isNotEmpty()
+            val replacing = macros.any { it.name.equals(name, ignoreCase = true) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -200,32 +221,33 @@ internal fun CompletionBar(
             ) {
                 InlineDraftBox(
                     value = macroNameDraft,
-                    onValueChange = { macroNameDraft = it.replace(" ", "") },
+                    onValueChange = { macroNameDraft = it.filterNot(Char::isWhitespace) },
                     placeholder = "tag",
+                    editor = Modifier.focusRequester(focus).semantics { contentDescription = "Macro name" },
                     modifier = Modifier.width(82.dp)
                 )
                 InlineDraftBox(
                     value = macroCmdDraft,
                     onValueChange = { macroCmdDraft = it },
-                    placeholder = "command (long-press pill to delete)",
+                    placeholder = "command",
+                    editor = Modifier.semantics { contentDescription = "Macro command" },
                     modifier = Modifier.weight(1f)
                 )
                 Box(
                     modifier = Modifier
-                        .blackGlass(edge = GlassEdge.Active)
-                        .clickable {
-                            val n = macroNameDraft.trim()
-                            val c = macroCmdDraft.trim()
-                            if (n.isNotEmpty() && c.isNotEmpty()) {
-                                onAddMacro(n, c)
-                                macroNameDraft = ""
-                                macroCmdDraft = ""
-                                addingMacro = false
-                            }
+                        .heightIn(min = 44.dp)
+                        .blackGlass(edge = if (ready) GlassEdge.Active else GlassEdge.Disabled)
+                        .clickable(enabled = ready, role = Role.Button) {
+                            onAddMacro(name, command)
+                            macroNameDraft = ""
+                            macroCmdDraft = ""
+                            onMacroEditor(false)
                         }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "Save", style = BastionType.Label, color = BastionColors.Bone)
+                    Text(if (replacing) "Replace" else "Save", style = BastionType.Label,
+                        color = if (ready) BastionColors.Bone else BastionColors.Steel400)
                 }
             }
         }
@@ -233,9 +255,11 @@ internal fun CompletionBar(
         if (promptBarOpen) {
             val focus = remember { FocusRequester() }
             val keyboard = LocalSoftwareKeyboardController.current
-            LaunchedEffect(focus) {
-                focus.requestFocus()
-                keyboard?.show()
+            LaunchedEffect(focus, autoFocus) {
+                if (autoFocus) {
+                    focus.requestFocus()
+                    keyboard?.show()
+                }
             }
             Row(
                 Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp),
@@ -294,10 +318,11 @@ internal fun CompletionBar(
                 ExtraKey("↓", description = "Down") { onArrow('B', false) }
                 ExtraKey("Enter") { onSendRaw(byteArrayOf(13)) }
             }
-            ExtraKey("ESC") { onSendRaw(byteArrayOf(0x1B)) }
+            if (remote) ExtraKey("ESC") { onSendRaw(byteArrayOf(0x1B)) }
             ExtraKey("TAB", accent = true) { onRequestTabComplete() }
+            if (!remote) ArrowKeys(onArrow)
             ExtraKey("CTRL", selected = ctrlArmed) { onToggleCtrl() }
-            ExtraKey("ALT", selected = altArmed) { onToggleAlt() }
+            if (remote) ExtraKey("ALT", selected = altArmed) { onToggleAlt() }
             if (promptBarOpen && remote) {
                 QuickActionKey("y", BastionColors.StatusOnline) { onSendRaw("y\r".toByteArray()) }
                 QuickActionKey("n", BastionColors.StatusCritical) { onSendRaw("n\r".toByteArray()) }
@@ -305,12 +330,7 @@ internal fun CompletionBar(
             ExtraKey("^C", destructive = true) { onSendRaw(byteArrayOf(0x03)) }
             ExtraKey(if (promptBarOpen) "APPEND" else "PASTE") { onPasteClipboard() }
             ExtraKey("SELECT") { onSelectLines() }
-            if (remote && !picker && !chat) {
-                ExtraKey("←") { onArrow('D', false) }
-                ExtraKey("↓") { onArrow('B', false) }
-                ExtraKey("↑") { onArrow('A', false) }
-                ExtraKey("→") { onArrow('C', false) }
-            }
+            if (remote && !picker && !chat) ArrowKeys(onArrow)
             if (remote) ExtraKey("Keys", description = "Customize tab and pinned keys") { onCustomize() }
             ExtraKey("|") { onSendRaw("|".toByteArray()) }
             ExtraKey("~") { onSendRaw("~".toByteArray()) }
@@ -318,6 +338,14 @@ internal fun CompletionBar(
             ExtraKey("-") { onSendRaw("-".toByteArray()) }
         }
     }
+}
+
+@Composable
+private fun ArrowKeys(onArrow: (Char, Boolean) -> Unit) {
+    ExtraKey("←", description = "Left") { onArrow('D', false) }
+    ExtraKey("↓", description = "Down") { onArrow('B', false) }
+    ExtraKey("↑", description = "Up") { onArrow('A', false) }
+    ExtraKey("→", description = "Right") { onArrow('C', false) }
 }
 
 @Composable

@@ -65,10 +65,7 @@ impl ServerCertVerifier for PinnedFingerprintVerifier {
         if actual.eq_ignore_ascii_case(&self.expected_sha256) {
             Ok(ServerCertVerified::assertion())
         } else {
-            Err(rustls::Error::General(format!(
-                "Pinned TLS fingerprint mismatch: expected {}, got {}",
-                self.expected_sha256, actual
-            )))
+            Err(rustls::Error::General("Pinned TLS fingerprint mismatch".into()))
         }
     }
 
@@ -122,7 +119,7 @@ pub struct AgentConnectSpec {
 /// Events emitted asynchronously from an active `bastion-agent` connection to the UI layer.
 #[derive(Debug, Clone)]
 pub enum AgentEvent {
-    Snapshot(HostSnapshot),
+    Snapshot(Box<HostSnapshot>),
     ShellOpened {
         session_id: String,
         shell_label: String,
@@ -149,9 +146,31 @@ pub enum AgentEvent {
     Disconnected(String),
 }
 
+type Completions = Arc<Mutex<HashMap<String, oneshot::Sender<(usize, Vec<CompletionItem>)>>>>;
+
+// Healthy agents publish every four seconds. Probe only after a missed
+// update, so a handoff that silently drops TCP does not look live for 40s.
+async fn next_frame<S: futures_util::Stream + Unpin>(
+    stream: &mut S,
+    sender: &mpsc::WeakUnboundedSender<ClientMsg>,
+    idle: Duration,
+    grace: Duration,
+) -> Result<Option<S::Item>, &'static str> {
+    if let Ok(frame) = timeout(idle, stream.next()).await {
+        return Ok(frame);
+    }
+    // A weak sender lets dropping the last connection close the writer.
+    sender
+        .upgrade()
+        .ok_or("Connection closed")?
+        .send(ClientMsg::Ping { ts_ms: 0 })
+        .map_err(|_| "Connection closed")?;
+    timeout(grace, stream.next()).await.map_err(|_| "Agent stopped responding")
+}
+
 pub struct AgentConnection {
     tx: mpsc::UnboundedSender<ClientMsg>,
-    pending_completions: Arc<Mutex<HashMap<String, oneshot::Sender<(usize, Vec<CompletionItem>)>>>>,
+    pending_completions: Completions,
     pub session_epoch: Option<String>,
     pub active_endpoint: String,
     pub initial_snapshot: HostSnapshot,
@@ -164,7 +183,7 @@ impl AgentConnection {
         spec: AgentConnectSpec,
         event_tx: mpsc::UnboundedSender<AgentEvent>,
     ) -> Result<Self> {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let verifier = Arc::new(PinnedFingerprintVerifier {
             expected_sha256: spec.cert_sha256.clone(),
             provider: provider.clone(),
@@ -176,9 +195,10 @@ impl AgentConnection {
             .with_no_client_auth();
         let connector = Connector::Rustls(Arc::new(tls_cfg));
 
-        // Happy-Eyeballs parallel race across all endpoints (LAN + Tailscale) so whichever responds first wins instantly!
+        // Prefer known addresses. Resolve the agent's local name only if those
+        // haven't already completed a pinned TLS handshake.
         let mut set = tokio::task::JoinSet::new();
-        for ep in &spec.endpoints {
+        for ep in spec.endpoints.iter().take(4) {
             let trimmed = ep.trim().to_string();
             if trimmed.is_empty() {
                 continue;
@@ -186,10 +206,18 @@ impl AgentConnection {
             let conn_clone = connector.clone();
             let port = spec.port;
             set.spawn(async move {
-                let url = format!("wss://{}:{}/ws", trimmed, port);
+                if trimmed.ends_with(".local") {
+                    tokio::time::sleep(Duration::from_millis(320)).await;
+                }
+                let authority = if trimmed.parse::<std::net::Ipv6Addr>().is_ok() {
+                    format!("[{trimmed}]")
+                } else {
+                    trimmed.clone()
+                };
+                let url = format!("wss://{authority}:{port}/ws");
                 match timeout(
                     Duration::from_secs(5),
-                    connect_async_tls_with_config(&url, None, false, Some(conn_clone)),
+                    connect_async_tls_with_config(&url, None, true, Some(conn_clone)),
                 )
                 .await
                 {
@@ -200,8 +228,9 @@ impl AgentConnection {
             });
         }
 
-        let mut last_err = anyhow!("No endpoints provided");
+        let mut unavailable = None;
         let mut connected = None;
+        let mut pin_mismatch = false;
         while let Some(res) = set.join_next().await {
             match res {
                 Ok(Ok(pair)) => {
@@ -209,12 +238,27 @@ impl AgentConnection {
                     set.abort_all();
                     break;
                 }
-                Ok(Err(e)) => last_err = e,
-                Err(e) => last_err = anyhow!("connect task failed: {}", e),
+                Ok(Err(e)) => {
+                    if e.to_string().contains("Pinned TLS fingerprint mismatch") {
+                        pin_mismatch = true;
+                    } else {
+                        unavailable = Some(e);
+                    }
+                }
+                Err(e) => unavailable = Some(anyhow!("connect task failed: {}", e)),
             }
         }
 
-        let (active_endpoint, mut ws) = connected.ok_or(last_err)?;
+        let Some((active_endpoint, mut ws)) = connected else {
+            // A stale DHCP address can belong to a different computer. Never
+            // authenticate it, but give an offline VPN or local name time to return.
+            return Err(match (pin_mismatch, unavailable) {
+                (true, Some(_)) => anyhow!("Mismatched endpoint blocked. Other addresses unavailable"),
+                (true, None) => anyhow!("Pinned TLS fingerprint mismatch"),
+                (_, Some(e)) => e,
+                (_, None) => anyhow!("No endpoints provided"),
+            });
+        };
 
         // 1. Read AuthChallenge
         let challenge_raw = timeout(Duration::from_secs(5), ws.next())
@@ -223,7 +267,7 @@ impl AgentConnection {
         let challenge: ServerMsg = serde_json::from_str(challenge_raw.to_text()?)?;
         let nonce_hex = match challenge {
             ServerMsg::AuthChallenge { nonce_hex, .. } => nonce_hex,
-            other => bail!("Expected AuthChallenge, got {:?}", other),
+            _ => bail!("Missing authentication challenge"),
         };
 
         // 2. Sign nonce with Ed25519 key & send PairRequest or AuthResponse
@@ -253,40 +297,46 @@ impl AgentConnection {
         let (initial_snapshot, session_epoch) = match reply {
             ServerMsg::AuthOk { snapshot, session_epoch, .. } => (snapshot, session_epoch),
             ServerMsg::AuthError { message } => bail!("Authentication rejected: {}", message),
-            other => bail!("Unexpected auth response: {:?}", other),
+            _ => bail!("Unexpected authentication response"),
         };
 
         // 4. Spawn duplex pump
         let (mut sink, mut stream) = ws.split();
         let (tx, mut rx) = mpsc::unbounded_channel::<ClientMsg>();
-        let pending_completions: Arc<
-            Mutex<HashMap<String, oneshot::Sender<(usize, Vec<CompletionItem>)>>>,
-        > = Arc::new(Mutex::new(HashMap::new()));
+        let pending_completions = Completions::default();
         let comp_rx = pending_completions.clone();
 
+        let probe = tx.downgrade();
         tokio::spawn(async move {
-            while let Some(msg) = rx.recv().await {
-                if let Ok(txt) = serde_json::to_string(&msg) {
-                    if sink.send(Message::Text(txt.into())).await.is_err() {
-                        break;
+            // Own both halves together. If either fails, discard its sibling
+            // and any queued input before the UI starts a new connection.
+            let writer = async move {
+                while let Some(msg) = rx.recv().await {
+                    let Ok(txt) = serde_json::to_string(&msg) else { continue };
+                    let send = sink.send(Message::Text(txt.into()));
+                    if !matches!(timeout(Duration::from_secs(9), send).await, Ok(Ok(()))) {
+                        return;
                     }
                 }
-            }
-            let _ = sink.close().await;
-        });
-
-        tokio::spawn(async move {
+                let _ = sink.close().await;
+            };
+            tokio::pin!(writer);
             let reason = loop {
-                let incoming = match timeout(Duration::from_secs(40), stream.next()).await {
-                    Ok(frame) => frame,
-                    Err(_) => break "Agent telemetry timed out".into(),
+                let incoming = tokio::select! {
+                    _ = &mut writer => break "Connection closed".into(),
+                    frame = next_frame(&mut stream, &probe, Duration::from_secs(6), Duration::from_secs(3)) => {
+                        match frame {
+                            Ok(frame) => frame,
+                            Err(reason) => break reason.into(),
+                        }
+                    }
                 };
                 match incoming {
                     Some(Ok(Message::Text(txt))) => {
                         if let Ok(msg) = serde_json::from_str::<ServerMsg>(&txt) {
                             match msg {
                                 ServerMsg::Snapshot { snapshot } => {
-                                    let _ = event_tx.send(AgentEvent::Snapshot(snapshot));
+                                    let _ = event_tx.send(AgentEvent::Snapshot(Box::new(snapshot)));
                                 }
                                 ServerMsg::ShellOpened {
                                     session_id,
@@ -467,5 +517,43 @@ impl AgentConnection {
                 Ok((cursor, Vec::new()))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn traffic_and_clean_close_do_not_probe() {
+        let (tx, mut sent) = mpsc::unbounded_channel();
+        let mut frames = futures_util::stream::iter([1, 2]);
+        for expected in [Some(1), Some(2), None] {
+            let result = next_frame(&mut frames, &tx.downgrade(), Duration::ZERO, Duration::ZERO).await;
+            assert_eq!(result, Ok(expected));
+        }
+        assert!(sent.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn quiet_connections_get_one_chance_to_recover() {
+        let (tx, mut sent) = mpsc::unbounded_channel();
+        let probe = tx.downgrade();
+        let mut responsive = futures_util::stream::poll_fn(|cx| sent.poll_recv(cx));
+        let reply = next_frame(&mut responsive, &probe, Duration::ZERO, Duration::from_secs(1)).await;
+        assert!(matches!(reply, Ok(Some(ClientMsg::Ping { .. }))));
+
+        let mut silent = futures_util::stream::pending::<u8>();
+        assert_eq!(
+            next_frame(&mut silent, &probe, Duration::ZERO, Duration::ZERO).await,
+            Err("Agent stopped responding")
+        );
+        assert!(matches!(sent.try_recv(), Ok(ClientMsg::Ping { .. })));
+        assert!(sent.try_recv().is_err());
+        drop(tx);
+        assert_eq!(
+            next_frame(&mut silent, &probe, Duration::ZERO, Duration::ZERO).await,
+            Err("Connection closed")
+        );
     }
 }

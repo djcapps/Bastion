@@ -1,6 +1,7 @@
 package com.bastion.app.data
 
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,7 +20,7 @@ class SessionTabs(context: Context) {
             val closing = entry.optBoolean("close_pending")
             val shell = entry.optString("shell", "shell")
             val picker = entry.optString("picker").takeIf { it == "Codex" || it == "Claude" }
-            TerminalTab(termId = tid, title = "${host.name}:${picker ?: shell}", kind = SessionKind.AGENT,
+            TerminalTab(termId = tid, title = "${host.label}:${picker ?: shell}", kind = SessionKind.AGENT,
                 hostId = host.id, shellId = shell, epoch = entry.optString("epoch"),
                 state = if (ended.isBlank()) SessionState.DETACHED else SessionState.ENDED,
                 statusText = ended.ifBlank { if (closing) "Close pending reconnection" else "Waiting to reconnect" },
@@ -52,6 +53,6 @@ class SessionTabs(context: Context) {
                 if (tab.state == SessionState.ENDED) put("ended", tab.statusText)
             })
         }
-        prefs.edit().putString("sessions", sessions.toString()).putLong("selected", selected ?: 0L).apply()
+        prefs.edit { putString("sessions", sessions.toString()).putLong("selected", selected ?: 0L) }
     }
 }

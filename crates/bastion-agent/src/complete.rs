@@ -1,6 +1,5 @@
 use bastion_proto::CompletionItem;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// Query live host shell completions (PowerShell TabExpansion2, CMD/filesystem paths, bash).
 pub async fn complete_line(
@@ -22,6 +21,8 @@ fn complete_sync(
 ) -> (usize, Vec<CompletionItem>) {
     let cur = cursor.min(line.len());
 
+    #[cfg(not(windows))]
+    let _ = shell_id;
     #[cfg(windows)]
     if shell_id == "powershell" || shell_id == "pwsh" {
         if let Some(res) = powershell_tab_expansion(shell_id, line, cur, cwd) {
@@ -60,7 +61,7 @@ fn powershell_tab_expansion(
         cwd_cmd, escaped, cursor
     );
 
-    let out = Command::new(exe)
+    let out = std::process::Command::new(exe)
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output()
         .ok()?;

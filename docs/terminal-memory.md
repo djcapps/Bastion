@@ -2,13 +2,13 @@
 
 ## Returning to a session
 
-The Workstations screen now has a **Tabs** shortcut. A connected terminal accepts input. **Back to live** returns from scrollback, and **Memory → Reconnect** refreshes the connection to the workstation. A disconnected tab automatically tries to reattach when the host is available. The phone never automatically resends failed input.
+The Workstations screen now has a **Tabs** shortcut. A connected terminal accepts input. **Back to live** returns from scrollback, and **Memory → Reconnect** refreshes the connection to the workstation. A disconnected tab automatically tries to reattach when the host is available. The phone never automatically resends failed input. If a connection goes quiet for six seconds, the phone pings the agent and gives it three seconds to respond before reconnecting.
 
 An ended tab is read-only. **Recover** opens a new shell or a saved-chat picker on the same workstation. Codex uses `codex resume --all` and Claude uses `claude --resume` from the host's default working directory. Availability depends on the host's installed tools, permissions and the tool's own saved history. Use the arrow keys and Enter to select a chat.
 
 ## Keeping a shell alive
 
-With the 1.1.1 workstation agent, new tabs default to **Until closed**. Locking the screen, switching apps and losing the network do not set an expiry for these tabs. Choose 1, 24 or 72 hours in **Memory** for a finite lifetime while detached. The agent confirms its setting after opening or reattaching. The old agent keeps its fixed one-hour limit. Exiting a process, closing a tab, revoking a device, or restarting the agent can still end the shell.
+With workstation agent 1.1.1 or newer, new tabs default to **Until closed**. Locking the screen, switching apps and losing the network do not set an expiry for these tabs. Choose 1, 24 or 72 hours in **Memory** for a finite lifetime while detached. The agent confirms its setting after opening or reattaching. The old agent keeps its fixed one-hour limit. Exiting a process, closing a tab, revoking a device, or restarting the agent can still end the shell.
 
 A disconnected close is queued until reconnection. Close tabs before clearing phone storage, deleting an offline host or uninstalling. Otherwise a pinned shell may remain on the workstation until it exits, the device is revoked or the agent restarts. Existing limits are 16 sessions per owner and 128 per agent. Recent replay is bounded to 512 KiB per session on the new agent.
 

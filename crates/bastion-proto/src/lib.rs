@@ -10,6 +10,9 @@ pub struct PairUriPayload {
     pub lan_ip: Option<String>,
     pub tailscale_ip: Option<String>,
     pub port: u16,
+    /// Optional operator-supplied hint. Never a grant or a credential.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rdp_port: Option<u16>,
     /// SHA-256 hex fingerprint of the agent's self-signed TLS certificate.
     pub cert_sha256: String,
     /// One-time pairing secret (32 hex chars). Invalidated immediately after first pair.
@@ -40,6 +43,15 @@ pub struct PairUriPayload {
 
 impl PairUriPayload {
     pub fn to_uri(&self) -> String {
+        self.encode(true)
+    }
+
+    /// Keep camera targets small. The authenticated snapshot supplies the full inventory.
+    pub fn invitation(&self) -> String {
+        self.encode(false)
+    }
+
+    fn encode(&self, include_inventory: bool) -> String {
         let mut params = vec![
             format!("v={}", self.version),
             format!("name={}", url_encode(&self.host_name)),
@@ -48,11 +60,17 @@ impl PairUriPayload {
             format!("tok={}", self.pair_token),
             format!("os={}", url_encode(&self.os)),
         ];
+        if let Some(port) = self.rdp_port.filter(|p| *p != 0) {
+            params.push(format!("rdp={port}"));
+        }
         if let Some(ref lan) = self.lan_ip {
             params.push(format!("lan={}", url_encode(lan)));
         }
         if let Some(ref ts) = self.tailscale_ip {
             params.push(format!("ts={}", url_encode(ts)));
+        }
+        if !include_inventory {
+            return format!("bastion://pair?{}", params.join("&"));
         }
         if !self.macs.is_empty() {
             params.push(format!("mac={}", url_encode(&self.macs.join(","))));
@@ -93,6 +111,7 @@ impl PairUriPayload {
         let mut lan_ip = None;
         let mut tailscale_ip = None;
         let mut port = 9842u16;
+        let mut rdp_port = None;
         let mut cert_sha256 = String::new();
         let mut pair_token = String::new();
         let mut macs = Vec::new();
@@ -120,6 +139,7 @@ impl PairUriPayload {
                     "lan" if !val.is_empty() => lan_ip = Some(val),
                     "ts" if !val.is_empty() => tailscale_ip = Some(val),
                     "port" => port = val.parse().unwrap_or(9842),
+                    "rdp" => rdp_port = val.parse().ok().filter(|p| *p != 0),
                     "fp" => cert_sha256 = val,
                     "tok" => pair_token = val,
                     "os" => os = val,
@@ -145,6 +165,7 @@ impl PairUriPayload {
             lan_ip,
             tailscale_ip,
             port,
+            rdp_port,
             cert_sha256,
             pair_token,
             macs,
@@ -298,6 +319,11 @@ pub struct ProxmoxGuest {
 /// Live telemetry + capability snapshot streamed periodically by `bastion-agent`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HostSnapshot {
+    /// SHA-256 of the RDP listener's leaf certificate, never included in QR invitations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rdp_fingerprint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rdp_port: Option<u16>,
     pub host_name: String,
     pub os_name: String,
     /// Linux os-release ID or a platform ID such as "windows" or "macos".
@@ -514,6 +540,7 @@ mod tests {
             lan_ip: Some("192.168.0.36".into()),
             tailscale_ip: Some("100.99.120.97".into()),
             port: 9842,
+            rdp_port: Some(3391),
             cert_sha256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789".into(),
             pair_token: "deadbeefdeadbeefdeadbeefdeadbeef".into(),
             macs: vec!["B0:82:E2:AD:7E:39".into()],
@@ -527,9 +554,24 @@ mod tests {
         };
         let uri = p.to_uri();
         assert!(uri.len() < 460, "QR URI stayed compact: {} bytes", uri.len());
+        let compact = p.invitation();
+        assert!(compact.len() < uri.len());
+        let short = PairUriPayload::from_uri(&compact).unwrap();
+        assert_eq!(short.cert_sha256, p.cert_sha256);
+        assert_eq!(short.pair_token, p.pair_token);
+        assert_eq!(short.lan_ip, p.lan_ip);
+        assert_eq!(short.tailscale_ip, p.tailscale_ip);
+        assert_eq!(short.rdp_port, p.rdp_port);
+        assert!(short.gpus.is_empty() && short.macs.is_empty());
         let parsed = PairUriPayload::from_uri(&uri).unwrap();
         assert_eq!(parsed.version, 2);
         assert_eq!(parsed.host_name, "DJ-WKS2");
+        assert_eq!(parsed.rdp_port, Some(3391));
+        for replacement in ["", "&rdp=0", "&rdp=65536", "&rdp=invalid"] {
+            let old = PairUriPayload::from_uri(&uri.replace("&rdp=3391", replacement)).unwrap();
+            assert_eq!(old.rdp_port, None);
+            assert!(!old.to_uri().contains("&rdp="));
+        }
         assert_eq!(parsed.lan_ip.as_deref(), Some("192.168.0.36"));
         assert_eq!(parsed.tailscale_ip.as_deref(), Some("100.99.120.97"));
         assert_eq!(parsed.macs, vec!["B0:82:E2:AD:7E:39"]);

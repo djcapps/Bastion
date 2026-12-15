@@ -1,23 +1,30 @@
 # ![Bastion](docs/media/bastion-banner.svg)
 
-I use Bastion on my Galaxy Z Fold to check disk space, see what my GPUs are doing, and open a shell on my machines. Install the Android app on your phone and run the agent on the Windows, Linux, or macOS hosts you want to reach. You can connect over your LAN or Tailscale.
+I built Bastion for the times I want to check on a machine without going back to my desk. On my Fold I can see how much VRAM is free, pick up a shell I left running or open the desktop if I need the GUI.
 
-**[Download Bastion v1.0.0](https://github.com/djcapps/Bastion/releases/tag/v1.0.0)** · [Choose a download for your device](https://djcapps.github.io/Bastion/) · [Pair your first workstation](#pair-your-first-workstation)
+**[Download the Android APK](https://github.com/djcapps/Bastion/releases/download/v1.2.0/bastion-android.apk)** · [Get the agent for your computer](https://djcapps.github.io/Bastion/#download) · [All 1.2.0 files and checksums](https://github.com/djcapps/Bastion/releases/tag/v1.2.0)
 
-**Current source on main** · Android 1.1.4 (build 11) and workstation agent 1.1.1. The download above is the published 1.0.0 release. See [Build from source](#build-from-source) for the current code.
+Start the agent on your computer and scan its QR code once. The next time you open Bastion it checks your saved computers. If a machine is asleep, you can still see what’s in it. [Pair your first workstation](#pair-your-first-workstation)
 
-In the terminal, press **Ctrl+T** to open another shell of the same type on the same workstation. **Ctrl+Shift+T** takes you to the Deck to choose a different shell or host. The original tab and its draft stay open. [Terminal controls](docs/terminal-tools.md) · [Session recovery and memory](docs/terminal-memory.md)
+## A look at 1.2
 
-## Bastion in action
+<a href="docs/media/120-deck.png"><img src="docs/media/120-deck.png" width="31%" alt="A connected workstation with desktop and shell controls and live GPU, memory and storage readings"></a>
+<a href="docs/media/120-setup.png"><img src="docs/media/120-setup.png" width="31%" alt="Connecting a computer by QR code, image or link"></a>
+<a href="docs/media/120-console.png"><img src="docs/media/120-console.png" width="31%" alt="Local console showing built-in diagnostics and cursor controls"></a>
 
-<a href="https://djcapps.github.io/Bastion/examples.html">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://djcapps.github.io/Bastion/media/windows-workstation.webp">
-    <img src="docs/media/bastion-in-action.gif" alt="Windows and Fedora on the Fold, followed by a PowerShell hardware check and a local Qwen session." width="720">
-  </picture>
-</a>
+[Watch the recordings](https://djcapps.github.io/Bastion/examples.html#recordings) · [Pairing options](https://djcapps.github.io/Bastion/media/120-overview.mp4) · [Stop and restart the agent](https://djcapps.github.io/Bastion/media/120-reconnect.mp4) · [Phone console and history](https://djcapps.github.io/Bastion/media/120-console.mp4)
 
-[Full-size screenshots and video player](https://djcapps.github.io/Bastion/examples.html)
+The middle clip shows what happens when the agent goes away. The live numbers disappear, the hardware list stays put, and the readings come back on their own. I used a test workstation for the recordings. Bastion blocks screen capture while a remote desktop or its sign-in window is open.
+
+### Remote desktop
+
+Tap **Desktop** on the Deck or **RDP** in a terminal. Tap directly on the screen or use it as a trackpad. Pinch to zoom, scroll with two fingers, or use a mouse and keyboard. Minimize the desktop to get back to your shell. The computer needs an RDP server and a separate sign-in. [Setup, certificate checks and gestures](docs/rdp.md)
+
+### Terminal
+
+**Ctrl+T** opens another shell on the same workstation. **Ctrl+Shift+T** takes you back to the Deck. The original tab and its draft stay open. [Terminal controls](docs/terminal-tools.md) · [Session recovery](docs/terminal-memory.md)
+
+## My homelab
 
 ### Check a Proxmox cluster from one paired host
 
@@ -32,7 +39,7 @@ Cloyster is my three-node Proxmox cluster. I run the agent on my headless P920, 
 
 </details>
 
-For this setup I'm running the **1.1 source build** on both the Fold and the P920. The read-only Proxmox token stays on the P920. [See the guest list](https://djcapps.github.io/Bastion/examples.html#proxmox) · [Set up a headless server](docs/proxmox.md)
+These earlier screenshots show the 1.1 build on the Fold and P920. The read-only Proxmox token stays on the P920. [See the guest list](https://djcapps.github.io/Bastion/examples.html#proxmox) · [Set up a headless server](docs/proxmox.md)
 
 ### Windows and Fedora
 
@@ -55,31 +62,34 @@ I started Qwen3.8 Flash-Next on both desktop GPUs and took this screenshot at 65
 
 ## Pair your first workstation
 
-1. **On your phone**, install [the Android APK](https://github.com/djcapps/Bastion/releases/download/v1.0.0/bastion-android.apk). It supports Android 9 or later on arm64 and x86_64. If Android asks, allow your browser or file manager to install the APK.
-2. **On the workstation**, [download the agent](https://djcapps.github.io/Bastion/). On Windows, run the `.exe`. On Linux or macOS, extract the archive and run `./bastion-agent`. A pairing page opens on the workstation. Leave the agent running, or choose **Install & Start on Boot** to start it at login.
-3. **In Bastion**, tap **Pair workstation**, then **Scan QR code**. Scan the code on the workstation. Its name appears in the app. Tap **Open shell** to start a terminal.
+[Grab the agent for Windows, Linux or macOS](https://djcapps.github.io/Bastion/#download) and install the Android app on your phone.
 
-On a trusted LAN, connect directly. For remote access, join the same Tailscale network on both devices before pairing. [Get Tailscale](https://tailscale.com/download) · [See the setup screen](docs/media/workstation-setup.webp)
+1. **Run the agent on the computer.** Open the Windows executable or extract the Linux or macOS archive and run `./bastion-agent`. Use the account whose shells you want to open. The first launch opens a private pairing page. Choose **New code** if you need one. Leave the process running or choose **Run at login**.
+2. **Connect both devices.** Use a trusted LAN or a private VPN such as [Tailscale](https://tailscale.com/download). The agent uses TCP 9842 by default. Keep the dashboard and desktop ports private.
+3. **Open Bastion on Android 9 or later.** Tap **Scan QR code**. You can also paste a link from **Copy link** or choose a QR image. Only pair with a computer you trust. A paired phone can run commands as the agent's user.
+4. **Choose Shell or Desktop.** Shell opens the first available shell. Use a chip for a particular shell. **Desktop** connects to an existing RDP service. [Check the listener and sign in](docs/rdp.md). You can minimize it, work in a terminal, then restore the same window.
 
-Tap a host's ASCII logo to see its operating system, processor, and installed memory. If your connection drops, tap **Resume session** to get back to the shell while the agent still has it running. For DNS lookups, TCP checks, or Wake-on-LAN from the phone itself, open **Local console**. [Browse the distro logos](docs/media/distro-ascii.webp)
+With more than one computer, **Switch host** shows the selected machine, current connection and address. Machines with the same name also have short identifiers. Choose **Deck options → Edit workstation** for a local name such as `Studio` or `Lab`. Tapping the ASCII logo shows more detail. The local console works without pairing.
 
-**Headless server?** SSH in from another computer, run `./bastion-agent serve --pair --no-browser`, and scan the QR code in your terminal. If the agent already runs as a service, run `bastion-agent pair` as its service account to print a fresh code. [Headless pairing and Proxmox setup](docs/proxmox.md)
+**Headless server?** Run `./bastion-agent serve --pair --no-browser` in an SSH session, or use `bastion-agent pair` as the running agent's user. Keep the one-time QR and link private. [Headless pairing and Proxmox setup](docs/proxmox.md)
 
 ## Pairing and updates
 
-The QR code is single use and expires after an hour. It gives the phone the agent's TLS certificate fingerprint. Once paired, the phone authenticates with its own key. You can revoke a phone from the workstation's pairing page.
+A 1.2.0 QR authorizes one phone within ten minutes. The phone pins the agent's certificate and uses its own key on later connections. After pairing the QR can expire. Bastion keeps the workstation and last known hardware in encrypted phone storage. It automatically checks saved routes when you return to the app or change networks. If a pairing reply is interrupted, reopen Bastion to check the original key before requesting another code.
 
-Install Android updates over the existing app to keep your paired machines. Clearing the app's storage or uninstalling it requires pairing again. If Android installs v1 alongside a much older copy, pair each workstation in v1 before removing the old app.
+Install updates over the same Android app from the same signing channel. Keep the agent's data directory (normally `~/.bastion`, configurable through `BASTION_DATA_DIR`) when replacing its executable. The Android test build has a separate app ID and its own pairings. Clearing app storage, uninstalling, losing the host's identity, or revoking this phone can require another scan. **Remove workstation** removes the local profile. **Revoke** on the computer ends the agent's authorization.
 
-On the workstation, replace the agent binary and keep `~/.bastion` (or the directory set by `BASTION_DATA_DIR`). It contains the host identity and authorized phones.
+**Resume** reopens the current tab and reconnects to the original shell while the agent still has that session. A reboot ends the shell. The pairing remains. RDP uses a separate account and certificate. Saving its password with Android device authentication is optional.
 
 ## Troubleshooting
 
-| If this happens | What to do |
+| Symptom | Next step |
 | --- | --- |
-| The browser didn't open on the workstation | Open the **Pairing UI** address printed in the agent's terminal. The default is `http://127.0.0.1:9845` on that workstation. |
-| You can't scan the code | Choose **Copy URI** on the workstation, paste the link into Bastion, and tap **Pair host**. Choose **New QR** if the code was used or expired. |
-| A paired machine shows as offline | Check that the agent is running and the phone can reach it on TCP port `9842`. If you added Tailscale after pairing, generate a new QR with the workstation's Tailscale address and scan it. |
+| The pairing page closed | Open Bastion Agent again. If needed, open the URL in the private `portal-9842.txt` file inside the agent data directory. The filename uses the agent port. Keep that link on the computer. |
+| Camera permission is off | Choose **Use a link or QR image**. Use **Copy link** on the computer or select a QR image privately on your phone. For another phone, choose **Pair another phone**. |
+| A computer is offline | Check the agent, Wi-Fi or VPN. For a Tailscale-only computer, tap **Open Tailscale**, connect and return to Bastion. Being on the same Wi-Fi can still leave a private route unavailable. If an address changed, use **Check address**. Bastion verifies the original identity before saving it. Use **Wake** if the computer supports Wake-on-LAN and is on your local network. |
+| RDP is unavailable | Confirm Remote Desktop is configured on the host and check the port in **Options**. Stop on a certificate change and [verify the listener](docs/rdp.md#verify-the-listener). |
+| A phone was lost | Revoke it from the computer. Review any separately signed-in desktop sessions on the host. |
 
 ## Build from source
 
@@ -90,11 +100,13 @@ cargo test --locked --workspace
 cargo build --locked --release -p bastion-agent
 ```
 
-To build the Android app on Windows, install JDK 21, Android SDK 36, Build Tools 35.0.0, NDK 27.2.12479018, and `cargo-ndk`. Add the Rust targets and build the APK in PowerShell.
+Run `bastion-agent --notices` for the licenses bundled in the executable. The Android app includes [font](android/app/src/main/assets/font-notices), [Rust](android/app/src/main/assets/native-notices), [FreeRDP and OpenSSL](android/app/src/main/assets/rdp-notices) and [ZXing](android/app/src/main/assets/zxing-notices) notices.
+
+To build the Android app on Windows, install JDK 21, Android SDK 36, Build Tools 35.0.0, NDK 27.2.12479018, and `cargo-ndk`. First [build the RDP libraries](docs/rdp.md#build-locally) in Linux or WSL with the matching Linux NDK. Then add the Rust targets and build the APK in PowerShell.
 
 ```powershell
 rustup target add aarch64-linux-android x86_64-linux-android
 .\scripts\build-android.ps1
 ```
 
-For a signed APK and App Bundle, configure `android/keystore.properties` and run `.\scripts\build-android.ps1 -Release`. [Architecture and build notes](SPEC.md) · [Privacy](https://djcapps.github.io/Bastion/privacy.html) · [MIT license](LICENSE)
+For a signed APK and App Bundle, configure `android/keystore.properties` and run `.\scripts\build-android.ps1 -Release`. [Play review checklist](play-store/PLAY_REVIEW.md) · [Architecture and build notes](SPEC.md) · [Privacy](https://djcapps.github.io/Bastion/privacy.html) · [MIT license](LICENSE)

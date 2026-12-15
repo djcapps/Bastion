@@ -23,8 +23,14 @@ android {
         applicationId = "io.github.djcapps.bastion"
         minSdk = 28
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.1.4"
+        versionCode = 12
+        versionName = "1.2.0"
+        resValue("string", "app_name", "Bastion")
+        // The store build is a remote desktop and terminal. A private build
+        // can also opt into direct prompts to self-hosted HTTP models.
+        val enableHttpHarness = providers.gradleProperty("enableHttpHarness").orNull.toBoolean()
+        buildConfigField("boolean", "ENABLE_HTTP_HARNESS", enableHttpHarness.toString())
+        testInstrumentationRunner = "com.bastion.app.rdp.RdpInstrumentation"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -48,6 +54,7 @@ android {
             initWith(getByName("debug"))
             applicationIdSuffix = ".typing"
             versionNameSuffix = "-typing"
+            resValue("string", "app_name", "Bastion Test")
             matchingFallbacks += listOf("debug")
         }
 
@@ -62,6 +69,11 @@ android {
         }
     }
 
+    if (providers.gradleProperty("testTyping").orNull.toBoolean()) {
+        testBuildType = "typing"
+        sourceSets.getByName("typing").manifest.srcFile("src/debug/AndroidManifest.xml")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -70,6 +82,7 @@ android {
         jvmTarget = "17"
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
     packaging {
@@ -95,11 +108,11 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // CameraX + MLKit Barcode for instant bastion-agent QR pairing
+    // Camera frames and selected QR images are decoded locally.
     val cameraX = "1.4.1"
     implementation("androidx.camera:camera-core:$cameraX")
     implementation("androidx.camera:camera-camera2:$cameraX")
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
-    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.zxing:core:3.5.4")
 }

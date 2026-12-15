@@ -1,31 +1,55 @@
 # Bastion privacy policy
 
-Terminal tools preview · December 11, 2026.
+Android 1.2.0 · December 14, 2026
 
-Bastion connects your Android device directly to workstations you choose. The Bastion project runs no account service or cloud relay. The app contains no ads.
+Bastion connects your Android device directly to computers you choose. The developer, djcapps, operates no Bastion account service or session relay. Bastion has no ads and does not sell your data.
 
-## Pairing and sessions
+## Pairing a computer
 
-When you pair a workstation, Bastion sends the pairing token, your device name and a public key to that workstation. Bastion pins the workstation’s certificate and uses an Android Keystore key to encrypt pairing records, including the private key used to authenticate your device. Android app backup is disabled.
+Scan a QR code, choose one image through Android, or paste a pairing link. Camera access is optional. Bastion uses CameraX and ZXing to read QR codes on your phone. Bastion neither saves camera frames nor uploads images. An image you choose remains with its original provider.
 
-The workstation receives your terminal input and returns shell output and system readings to your phone. The local diagnostics console contacts the network destinations you select. Wake-on-LAN sends a wake packet to your network. When you import text art, the Android file picker gives Bastion access to the file you select.
+Pairing sends a one-time token, your phone model and a public key generated for this installation to the chosen agent. Bastion checks the agent’s TLS certificate against the fingerprint in the invitation. The phone proves its identity with a signature. Its private key stays on the phone. Only use invitations from computers you trust.
 
-Tapping the microphone in Write or Chat opens your Android speech provider. That provider handles audio under its own settings and may use a network connection. Bastion receives text for you to review. It never records audio or automatically sends the transcript. Chat reads the existing terminal session without contacting a separate AI service. Custom tab names, colors and pinned keys are saved locally.
+Bastion uses an Android Keystore key to encrypt the private key, pairings and cached inventory. Records can include host names, addresses, certificate fingerprints, hardware, operating system, available shells and tools, and a cluster name. Bastion disables Android backup and excludes app data from device transfer.
 
-## Camera and Google ML Kit
+## Reconnecting and network visibility
 
-The QR scanner uses Google’s bundled ML Kit library to read camera frames on your phone. The images and decoded pairing code stay on the phone during recognition. You can also paste a pairing URI without using the camera.
+While you use the app, Bastion retries saved computers and reacts to network changes. To find a computer after an address change, it can look up a local name derived from the agent’s certificate fingerprint. The agent can advertise its name, operating system, address, port and fingerprint prefix to the local network. Bastion still verifies the full fingerprint before authenticating.
 
-ML Kit sends operational data to Google over HTTPS for diagnostics and usage analytics. This includes an identifier for the installation, details about the device and app, the scanner version, timings, image format and resolution, input and output sizes, scanner events and error codes. Google describes its handling and retention of this data in its [ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) and [data retention policy](https://policies.google.com/technologies/retention).
+DNS lookups and connection checks contact your resolver or chosen destination. Wake-on-LAN broadcasts the target computer’s MAC address. Other devices on the network may see discovery requests and wake packets. Use a trusted network or private VPN.
 
-## Retention and deletion
+## Terminals and workstation data
 
-Pairing records, preferences, tabs, macros, command history and imported text marks are stored in the app’s private storage on your phone. Choose **Remove workstation** to delete its local pairing. Clear Bastion’s storage in Android Settings or uninstall it to delete all of this installation’s local data.
+The paired computer receives terminal input, completion requests and session controls over TLS. It returns shell output and system readings. If configured, the agent fetches Proxmox node and guest details over HTTPS. Its Proxmox token stays on the computer.
 
-Optional terminal memory is off by default. When you enable it for a workstation tab, Bastion encrypts the displayed output and up to 120 recognized commands on this phone using Android Keystore. Output can include sensitive text. Select 1, 7 or 30 days since the last saved change. Bastion checks for expiration when you open the app, read the record and periodically while running. Turn saving off, close the tab or remove the workstation to delete the copy. Closing a disconnected tab may wait for reconnection.
+Chat displays the current terminal. Commands and prompts go to the program running there. Host programs, including AI clients, may send data to their providers under those providers’ policies. Custom builds with the optional HTTP prompt feature send your model choice and prompt through the agent to a model service on the computer.
 
-The workstation keeps your device authorization until you revoke it in the host portal. The updated agent keeps up to 512 KiB of recent output per session in memory. The app asks the agent to keep new shells running until closed, including while your phone is offline. You can instead choose 1, 24 or 72 hours after disconnecting. Older agents use a fixed timeout. A shell exit or agent restart ends the live session. Revoking a device also ends its sessions. Shell history, logs and files saved by programs on the workstation follow that workstation’s settings and can be deleted there.
+Dictation opens your Android speech provider, which may process audio online. Bastion gets text for your review and waits for you to send it. Bastion has no microphone permission. Copy and paste use the Android clipboard. Imported text artwork comes from a file you choose.
+
+## Remote desktop
+
+Remote desktop uses a separate TLS connection to your chosen RDP server. Bastion verifies its certificate fingerprint using information from the paired agent or a match you confirm. The server processes your sign-in, keyboard and pointer input and sends desktop images. Bastion disables RDP clipboard, storage, microphone, audio and printer redirection.
+
+Bastion encrypts your desktop profile, including the address, account name and fingerprint. **Save with device lock** adds an encrypted password protected by device authentication. Credentials can stay in memory for reconnection during a session. Under **Options**, choose **Forget password** or **Forget desktop settings**. Disconnecting can leave your remote account signed in.
+
+## What stays on your phone
+
+Settings, tab details, macros, text artwork and up to 80 local console commands stay in private app storage. Avoid putting secrets in macros or console commands.
+
+Saving remote terminal output is off by default. Under **Memory**, you can save an encrypted copy of displayed text and up to 120 recognized commands per tab. This can include secrets. Choose 1, 7 or 30 days since the last saved change. Bastion checks expiration when opened, while running and when reading the copy. Turn saving off or close the tab to delete it. A disconnected tab may wait to close until the computer reconnects.
+
+**Remove workstation** deletes its local pairing, desktop settings and tab copies. Clear Bastion’s storage in Android Settings or uninstall it to erase all local app records. You will need a fresh invitation to pair again.
+
+## What stays on the computer
+
+Revoke the phone in the agent’s portal to remove its authorization and end its agent sessions. Removing the app alone can leave shells running. The current agent keeps up to 512 KiB of recent output per session in memory. By default, new shells stay open until closed. You can set them to expire 1, 24 or 72 hours after disconnection. A shell exit or agent restart ends the live session.
+
+The computer’s own logs, files, shell history, remote desktop sessions and third-party tools have separate controls. Manage or delete those records on the computer or with the service concerned.
+
+## Earlier versions
+
+Earlier releases such as 1.1.4 used Google ML Kit. That scanner processed images locally and sent installation identifiers, device and app information, scan events, image format and dimensions, timings, sizes and error codes to Google over HTTPS for diagnostics and analytics. See [Google’s ML Kit disclosure](https://developers.google.com/ml-kit/android-data-disclosure) and [data retention policy](https://policies.google.com/technologies/retention).
 
 ## Privacy contact
 
-You can reach the Bastion maintainer, djcapps, through [Bastion project issues](https://github.com/djcapps/Bastion/issues). Issues are public. Keep pairing codes, keys and terminal contents private when contacting the project.
+Contact djcapps through [Bastion project issues](https://github.com/djcapps/Bastion/issues). If you installed Bastion from Google Play, you can also use the store listing’s support email. Issues are public. Keep pairing codes, passwords, keys, desktop images and terminal contents private.

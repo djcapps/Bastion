@@ -3,11 +3,5 @@
     *;
 }
 
-# Keep Kotlin data models serialized via JSONObject
--keep class com.bastion.app.data.** { *; }
-
-# Keep AndroidX CameraX & MLKit Barcode Scanning
--keep class androidx.camera.** { *; }
--keep class com.google.mlkit.** { *; }
--dontwarn com.google.mlkit.**
--dontwarn com.google.android.gms.**
+# Keep the desktop JNI entry points when shrinking.
+-keep class com.bastion.app.rdp.RdpNative { *; }

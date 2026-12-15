@@ -9,16 +9,52 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
-internal data class PairedState(val secret: String, val publicKey: String, val hosts: List<SavedHost>) {
+// The random ID fences late network completions, even for a second scan of the same host.
+internal data class Enrollment(val host: SavedHost, val id: String = java.util.UUID.randomUUID().toString())
+
+internal data class PairedState(
+    val secret: String, val publicKey: String, val hosts: List<SavedHost>,
+    // Staged before sending a single-use code. Only the existing device key can recover it.
+    val pending: Enrollment? = null
+) {
+    fun confirm(attempt: Enrollment, host: SavedHost): PairedState {
+        if (pending != attempt) return this
+        require(attempt.host.id == host.id && attempt.host.certSha256.equals(host.certSha256, ignoreCase = true))
+        return copy(hosts = hosts.withPairing(host), pending = null)
+    }
+
+    fun discard(attempt: Enrollment) = if (pending == attempt) copy(pending = null) else this
+
+    fun withoutHost(id: String) = copy(
+        hosts = hosts.filterNot { it.id == id },
+        pending = pending?.takeUnless { it.host.id == id }
+    )
+
     init {
         val key = Regex("[0-9a-fA-F]{64}")
         require(key.matches(secret) && key.matches(publicKey)) { "Invalid device identity" }
     }
 }
 
+internal fun SavedHost.acceptsPairing(token: String): Boolean {
+    val destinations = listOfNotNull(lanIp, tailscaleIp).filter { it.isNotBlank() }
+    return name.isNotBlank() && name.length <= 128 && name.none { it.isISOControl() || it.category == CharCategory.FORMAT } &&
+        certSha256.matches(Regex("[0-9a-fA-F]{64}")) && port in 1..65535 &&
+        token.matches(Regex("[A-Za-z0-9_-]{1,256}")) && destinations.isNotEmpty() &&
+        destinations.all { it.matches(Regex("[A-Za-z0-9._:%-]{1,253}")) }
+}
+
 internal fun SavedHost.withExistingProfile(hosts: List<SavedHost>): SavedHost {
     val previous = hosts.find { it.certSha256.equals(certSha256, ignoreCase = true) } ?: return this
-    return copy(id = previous.id, reportedOs = reportedOs ?: previous.reportedOs)
+    return copy(
+        id = previous.id, alias = previous.alias, reportedOs = reportedOs ?: previous.reportedOs,
+        clusterName = clusterName ?: previous.clusterName, rdpPort = rdpPort ?: previous.rdpPort,
+        rdpFingerprint = rdpFingerprint ?: previous.rdpFingerprint?.takeIf { rdpPort == null || rdpPort == previous.rdpPort },
+        cpuSummary = cpuSummary ?: previous.cpuSummary, ramGb = ramGb ?: previous.ramGb,
+        knownGpus = knownGpus.ifEmpty { previous.knownGpus }, knownShells = knownShells.ifEmpty { previous.knownShells },
+        knownHarnesses = knownHarnesses.ifEmpty { previous.knownHarnesses },
+        knownRuntimes = knownRuntimes.ifEmpty { previous.knownRuntimes }, macs = macs.ifEmpty { previous.macs }
+    )
 }
 
 internal fun List<SavedHost>.withPairing(host: SavedHost): List<SavedHost> {
@@ -44,6 +80,7 @@ internal class PairedStateFile(
     private val file: File,
     private val cipher: StateCipher,
     private val prefs: PairingPreferences,
+    private val syncDirectory: (File) -> Unit = {},
     private val createIdentity: () -> Pair<String, String>
 ) {
     private val recoveryFile = File(file.parentFile, "${file.name}.mirror")
@@ -58,7 +95,10 @@ internal class PairedStateFile(
     private fun decode(bytes: ByteArray): PairedState {
         val obj = JSONObject(cipher.open(bytes.toString(Charsets.UTF_8)))
         return PairedState(
-            obj.getString("secret"), obj.getString("public"), readHosts(obj.getJSONArray("hosts"))
+            obj.getString("secret"), obj.getString("public"), readHosts(obj.getJSONArray("hosts")),
+            obj.optJSONObject("pending")?.let {
+                Enrollment(SavedHost.fromJson(it), it.getString("attempt"))
+            }
         )
     }
 
@@ -91,11 +131,14 @@ internal class PairedStateFile(
         readCurrent() ?: migrate().also(::write)
     }
 
-    fun updateHosts(change: (List<SavedHost>) -> List<SavedHost>): List<SavedHost> = synchronized(lock) {
+    fun updateHosts(change: (List<SavedHost>) -> List<SavedHost>): List<SavedHost> =
+        update { it.copy(hosts = change(it.hosts)) }.hosts
+
+    fun update(change: (PairedState) -> PairedState): PairedState = synchronized(lock) {
         val previous = checkNotNull(readCurrent()) { "Device identity is missing" }
-        val hosts = change(previous.hosts)
-        if (hosts != previous.hosts) write(previous.copy(hosts = hosts))
-        hosts
+        val next = change(previous)
+        if (next != previous) write(next)
+        next
     }
 
     private fun migrate(): PairedState {
@@ -126,6 +169,7 @@ internal class PairedStateFile(
         val payload = JSONObject().apply {
             put("secret", state.secret)
             put("public", state.publicKey)
+            put("pending", state.pending?.let { it.host.toJson().put("attempt", it.id) })
             put("hosts", JSONArray().apply { state.hosts.forEach { put(it.toJson()) } })
         }
         val sealed = cipher.seal(payload.toString()).toByteArray(Charsets.UTF_8)
@@ -144,6 +188,7 @@ internal class PairedStateFile(
                 it.fd.sync()
             }
             Files.move(temp.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            syncDirectory(requireNotNull(destination.parentFile))
         } finally {
             temp.delete()
         }

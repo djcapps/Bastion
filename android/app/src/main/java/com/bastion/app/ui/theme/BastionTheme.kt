@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -176,7 +178,7 @@ fun BastionTheme(content: @Composable () -> Unit) {
             bodyMedium = BastionType.Body,
             labelMedium = BastionType.Label
         ),
-        content = content
+        content = { CompositionLocalProvider(LocalContentColor provides BastionColors.Bone, content = content) }
     )
 }
 

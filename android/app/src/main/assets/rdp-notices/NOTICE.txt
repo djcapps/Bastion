@@ -1,0 +1,6 @@
+This application uses FreeRDP and WinPR 3.34.2 (FreeRDP contributors)
+and OpenSSL 3.5.10 (The OpenSSL Project Authors), under the Apache License 2.0.
+License texts accompany this notice.
+
+Bastion modifies FreeRDP libfreerdp/core/freerdp.c during compilation to disable
+the internal retry on transport failure. The app owns reconnection policy.

@@ -35,7 +35,7 @@ class PairedStateFileTest {
     private val file get() = File(temp.root, "pairing.v2")
     private val mirror get() = File(temp.root, "pairing.v2.mirror")
     private val marker get() = File(temp.root, "pairing.v2.commit")
-    private fun store() = PairedStateFile(file, cipher, object : PairingPreferences {
+    private fun store(sync: (File) -> Unit = {}) = PairedStateFile(file, cipher, object : PairingPreferences {
         override val legacyCommitMarker get() = legacyMarker
         override fun read(key: String) = entries[key]
         override fun finishMigration() {
@@ -43,7 +43,7 @@ class PairedStateFileTest {
             entries.clear()
             legacyMarker = FILE_MARKER_INSTALLED
         }
-    }) {
+    }, syncDirectory = sync) {
         identityCreations++
         secret to pub
     }
@@ -298,5 +298,52 @@ class PairedStateFileTest {
         assertTrue(entries.isEmpty())
         assertArrayEquals(original, file.readBytes())
         assertEquals(0, identityCreations)
+    }
+
+    @Test fun recoveryUsesTheOriginalKeyAndNeverPersistsAnInvitation() {
+        val before = store().load()
+        val attempt = Enrollment(workstation)
+        store().update { it.copy(pending = attempt) }
+        val disk = cipher.open(file.readText())
+        assertFalse(disk.contains("pair_token"))
+        assertFalse(disk.contains("bastion://"))
+        val recovered = store().load()
+        assertEquals(before.secret, recovered.secret)
+        assertEquals(attempt, recovered.pending)
+        val promoted = store().update { it.confirm(attempt, workstation) }
+        assertEquals(listOf(workstation), promoted.hosts)
+        assertNull(promoted.pending)
+        assertEquals(promoted, store().update { it.confirm(attempt, workstation) })
+        assertEquals(1, identityCreations)
+    }
+
+    @Test fun twoConsecutiveInterruptedRenamesKeepTheAcknowledgedProfile() {
+        store().load()
+        var writes = 0
+        val failAfterMarker = store { if (++writes == 2) throw IOException("power loss after commit") }
+        assertTrue(runCatching { failAfterMarker.updateHosts { listOf(workstation) } }.isFailure)
+        val kept = file.readBytes()
+        // Repair the lagging mirror, then lose power before the second marker.
+        writes = 0
+        val failBeforeMarker = store { if (++writes == 2) throw IOException("power loss before commit") }
+        assertTrue(runCatching { failBeforeMarker.updateHosts { emptyList() } }.isFailure)
+        assertEquals(listOf(workstation), store().load().hosts)
+        assertArrayEquals(kept, file.readBytes())
+        assertArrayEquals(kept, mirror.readBytes())
+    }
+
+    @Test fun oldCompletionsCannotReplaceARescanOrResurrectARemovedHost() {
+        val initial = store().load()
+        val earlier = Enrollment(workstation)
+        val later = Enrollment(workstation)
+        val old = workstation.copy(alias = "Work", knownGpus = listOf("GPU"))
+        store().update { initial.copy(hosts = listOf(old), pending = earlier) }
+        val newer = store().update { it.copy(pending = later) }
+        assertEquals(newer, store().update { it.discard(earlier) })
+        assertEquals(newer, store().update { it.confirm(earlier, workstation) })
+        assertEquals(old, store().load().hosts.single())
+        val forgotten = store().update { it.withoutHost(old.id) }
+        assertEquals(initial, forgotten)
+        assertEquals(forgotten, store().update { it.confirm(later, workstation) })
     }
 }

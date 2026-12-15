@@ -1,6 +1,7 @@
 package com.bastion.app.ui.components
 
 import android.content.Context
+import android.graphics.Rect
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
@@ -20,18 +21,36 @@ class TerminalInputView(context: Context) : View(context) {
     var onTab: (() -> Unit)? = null
     var onEscape: (() -> Unit)? = null
     var onArrow: ((direction: Char, ctrl: Boolean, alt: Boolean, shift: Boolean) -> Unit)? = null
+    private var generation = 0L
+    private val active get() = isFocused && hasWindowFocus() && isEnabled && isShown
 
     init {
         isFocusable = true
         isFocusableInTouchMode = true
+        importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO
+        isSaveEnabled = false
     }
 
     override fun onCheckIsTextEditor(): Boolean = true
 
     fun focusAndShowKeyboard() {
-        requestFocus()
-        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+        if (!isShown || !isEnabled || !requestFocus()) return
+        context.getSystemService(InputMethodManager::class.java).showSoftInput(this, 0)
+    }
+
+    override fun onFocusChanged(gain: Boolean, direction: Int, old: Rect?) {
+        if (!gain) generation++
+        super.onFocusChanged(gain, direction, old)
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        if (!hasWindowFocus) generation++
+        super.onWindowFocusChanged(hasWindowFocus)
+    }
+
+    override fun onDetachedFromWindow() {
+        generation++
+        super.onDetachedFromWindow()
     }
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
@@ -39,64 +58,75 @@ class TerminalInputView(context: Context) : View(context) {
         outAttrs.inputType = InputType.TYPE_NULL
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or
             EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+            EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
             EditorInfo.IME_ACTION_NONE
+        val token = ++generation
+        return Connection(this) { token == generation && active }
+    }
 
-        return object : BaseInputConnection(this, true) {
-            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = ""
+    internal class Connection(private val terminal: TerminalInputView, private val current: () -> Boolean) :
+        BaseInputConnection(terminal, true) {
+        private var pending = ""
+        private var closed = false
+        private fun active() = !closed && current()
 
-            override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
+        override fun performContextMenuAction(id: Int): Boolean {
+            if (!active() || (id != android.R.id.paste && id != android.R.id.pasteAsPlainText)) return false
+            terminal.onPasteClipboard?.invoke()
+            return true
+        }
 
-            override fun getSelectedText(flags: Int): CharSequence? = null
+        override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
+            if (!active()) return false
+            pending = text?.toString().orEmpty()
+            return true
+        }
 
-            override fun performContextMenuAction(id: Int): Boolean {
-                if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
-                    onPasteClipboard?.invoke()
-                    return true
-                }
-                return super.performContextMenuAction(id)
+        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+            if (!active()) return false
+            pending = ""
+            terminal.emitString(text?.toString().orEmpty())
+            return true
+        }
+
+        override fun finishComposingText() = commitText(pending, 1)
+
+        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+            if (!active() || beforeLength < 0 || afterLength < 0) return false
+            // Raw terminal backspace always removes one character, even on word-delete requests.
+            if (beforeLength > 0) {
+                if (pending.isEmpty()) terminal.onBackspace?.invoke()
+                else pending = pending.substring(0, pending.offsetByCodePoints(pending.length, -1))
             }
+            if (beforeLength == 0 && afterLength > 0) terminal.onCommitText?.invoke("\u001b[3~")
+            return true
+        }
 
-            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-                val s = text?.toString() ?: ""
-                emitString(s)
-                return true
-            }
+        override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int) =
+            deleteSurroundingText(beforeLength, afterLength)
 
-            override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
-                val s = text?.toString() ?: ""
-                if (s.isNotEmpty()) {
-                    emitString(s)
-                    finishComposingText()
-                }
-                return true
+        override fun sendKeyEvent(event: KeyEvent): Boolean {
+            if (!active() || event.keyCode == KeyEvent.KEYCODE_BACK) return false
+            if (event.action != KeyEvent.ACTION_DOWN) return event.action == KeyEvent.ACTION_UP
+            if (pending.isNotEmpty()) {
+                if (event.keyCode == KeyEvent.KEYCODE_DEL) return deleteSurroundingText(1, 0)
+                val preview = pending.length > 1 && ('\n' in pending || '\r' in pending)
+                finishComposingText()
+                if (preview || !active()) return true
             }
+            // BaseInputConnection would post this to the window, possibly after focus has changed.
+            return terminal.handleKeyDown(event)
+        }
 
-            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                // Strictly one character per Backspace press — never let an IME erase an entire word
-                if (beforeLength > 0) {
-                    onBackspace?.invoke()
-                }
-                return true
-            }
-
-            override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
-                if (beforeLength > 0) {
-                    onBackspace?.invoke()
-                }
-                return true
-            }
-
-            override fun sendKeyEvent(event: KeyEvent): Boolean {
-                if (event.action == KeyEvent.ACTION_DOWN) {
-                    if (handleKeyDown(event)) return true
-                }
-                return super.sendKeyEvent(event)
-            }
+        override fun closeConnection() {
+            closed = true
+            pending = ""
+            super.closeConnection()
         }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (handleKeyDown(event)) return true
+        if (active && handleKeyDown(event)) return true
         return super.onKeyDown(keyCode, event)
     }
 
@@ -106,13 +136,11 @@ class TerminalInputView(context: Context) : View(context) {
             onPasteText?.invoke(s)
             return
         }
-        for (ch in s) {
-            when (ch) {
-                '\n', '\r' -> onEnter?.invoke()
-                '\t' -> onTab?.invoke()
-                '\b', '\u007F' -> onBackspace?.invoke()
-                else -> onCommitText?.invoke(ch.toString())
-            }
+        when (s[0]) {
+            '\n', '\r' -> onEnter?.invoke()
+            '\t' -> onTab?.invoke()
+            '\b', '\u007F' -> onBackspace?.invoke()
+            else -> onCommitText?.invoke(s)
         }
     }
 
@@ -125,6 +153,15 @@ class TerminalInputView(context: Context) : View(context) {
         return when (event.keyCode) {
             KeyEvent.KEYCODE_DEL -> {
                 onBackspace?.invoke()
+                true
+            }
+            KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END, KeyEvent.KEYCODE_FORWARD_DEL -> {
+                val key = when (event.keyCode) {
+                    KeyEvent.KEYCODE_MOVE_HOME -> "H"
+                    KeyEvent.KEYCODE_MOVE_END -> "F"
+                    else -> "3~"
+                }
+                onCommitText?.invoke("\u001b[$key")
                 true
             }
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
@@ -156,19 +193,14 @@ class TerminalInputView(context: Context) : View(context) {
                 true
             }
             else -> {
-                val uni = event.unicodeChar
-                if (uni != 0 && !event.isSystem) {
-                    if (event.isCtrlPressed && uni in 'a'.code..'z'.code) {
-                        onCommitText?.invoke((uni - 'a'.code + 1).toChar().toString())
-                    } else if (event.isCtrlPressed && uni in 'A'.code..'Z'.code) {
-                        onCommitText?.invoke((uni - 'A'.code + 1).toChar().toString())
-                    } else {
-                        onCommitText?.invoke(String(Character.toChars(uni)))
-                    }
-                    true
-                } else {
-                    false
-                }
+                if (event.isSystem) return false
+                val uni = if (event.isCtrlPressed && !event.isAltPressed &&
+                    event.keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z) {
+                    event.keyCode - KeyEvent.KEYCODE_A + 1
+                } else event.unicodeChar
+                if (uni <= 0 || !Character.isValidCodePoint(uni)) return false
+                onCommitText?.invoke(String(Character.toChars(uni)))
+                true
             }
         }
     }

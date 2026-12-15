@@ -1,0 +1,21 @@
+Bastion uses ZXing Core 3.5.4 by the ZXing authors for local QR decoding.
+The Apache 2.0 license is in ZXing-3.5.4.txt. The upstream project notices follow.
+https://github.com/zxing/zxing/tree/zxing-3.5.4
+
+--------------------------------------------------------------------------------
+NOTICES FOR BARCODE4J
+--------------------------------------------------------------------------------
+
+Barcode4J
+Copyright 2002-2010 Jeremias Märki
+Copyright 2005-2006 Dietmar Bürkle
+
+Portions of this software were contributed under section 5 of the
+Apache License. Contributors are listed under:
+http://barcode4j.sourceforge.net/contributors.html
+
+--------------------------------------------------------------------------------
+NOTICES FOR JCOMMANDER
+--------------------------------------------------------------------------------
+
+Copyright 2010 Cedric Beust cedric@beust.com

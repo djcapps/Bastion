@@ -1,0 +1,2 @@
+scripts/build-rdp.sh text eol=lf
+docs/install.sh text eol=lf

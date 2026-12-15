@@ -1,36 +1,39 @@
 # Bastion
 
-**Short description**
+## Short description
 
-Monitor your servers and open a remote shell from your Android phone.
+Pair your computers, monitor hardware, open a terminal or use remote desktop.
 
-**Full description**
+## Full description
 
-Bastion connects your Android phone to your Windows, Linux and macOS machines. Run the agent on each computer and scan its QR code or paste the pairing link. Use your home network or connect both devices to the same VPN.
+Check a server from your phone, return to a running shell or open a remote desktop alongside your terminal.
 
-Check CPU, memory and disk usage. View individual GPUs and read UPS status where the hardware supports it. Open Bash, PowerShell or another installed shell. If the connection drops, reconnect to resume a shell while the agent keeps it running. The phone's local console also includes DNS lookup, TCP reachability checks and Wake-on-LAN.
+Run Bastion Agent on a Windows, Linux or macOS computer you’re authorized to manage. Scan its one-time QR code, choose a QR image or paste the pairing link. Use the same local network or an existing private VPN. No Bastion account is required.
 
-Paired workstations stay in your list while offline. Each one has an ASCII logo for its operating system. Tap it for a larger view and details about the machine. The app includes artwork for Windows, macOS and 38 Linux distributions.
+Bastion remembers paired computers and their hardware on this installation. It retries when a computer becomes reachable. Keep the agent running and preserve its data when you update. Removing a pairing, clearing app data or changing the computer’s identity can require a fresh code.
 
-**Release metadata**
+Check processor, memory and disk use. View GPU or UPS readings on supported systems. A configured agent can also show Proxmox nodes, virtual machines and containers.
+
+Open an installed shell such as PowerShell or Bash. Work across tabs, use a physical keyboard, and resume sessions while the agent keeps them running. Save encrypted copies of recent terminal output on your phone if you want them.
+
+For remote desktop, choose a paired computer with a reachable RDP server and sign in with an authorized computer account. Use touch, a mouse and a keyboard. Resize or minimize the desktop to switch between tasks. Saving a password with your device lock is optional. Pairing alone grants no desktop access.
+
+Try the local console without pairing. It includes DNS lookup, TCP connection checks and Wake-on-LAN.
+
+## What’s new in 1.2.0
+
+Open RDP alongside the terminal. Pair by camera, image or link. Return to your saved computers and see their last known hardware while offline. The QR scanner now runs locally with ZXing.
+
+## Release metadata
 
 | Field | Value |
 | --- | --- |
-| Version | 1.0.0 |
-| Display name | Bastion |
-| Application ID | `io.github.djcapps.bastion` |
-| Category | Tools |
-| Android | 9 or later, arm64-v8a and x86_64 |
-| Sideload APK | `bastion-android.apk` |
-| Play bundle | `bastion-android.aab` |
-| Artwork | `icon-512.png`, `feature-graphic-1024x500.png` |
-| Phone screenshots | [Windows readings](screenshots/01-workstation-readings.png) and [pairing setup](screenshots/02-workstation-setup.png) on a Galaxy Z Fold |
-| Privacy policy | [Public policy](https://djcapps.github.io/Bastion/privacy.html) |
-
-## Play Console preparation
-
-- Create the app under the application ID above, configure Play App Signing and upload the signed AAB to internal testing. Verify the resulting Play-installed build. [Prepare a release](https://support.google.com/googleplay/android-developer/answer/9859348)
-- Add the publisher's support email and privacy policy. Complete the store listing, content rating, target audience and ads declarations. [Store setup](https://support.google.com/googleplay/android-developer/answer/9859152)
-- Before moving beyond internal-only testing, complete Data safety for the shipped binary. The bundled QR scanner processes images on the device and sends installation identifiers, device and app information, and scanner usage and performance data to Google. Account for these SDK practices alongside the direct exchanges with user-selected workstations. [ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) · [Data safety form](https://support.google.com/googleplay/android-developer/answer/10787469)
-- Enter repeatable instructions under **App access** so reviewers can exercise the local console and pair with an isolated test workstation. Provide a way to obtain a fresh pairing token throughout review. A saved one-time QR code expires. [Reviewer access requirements](https://support.google.com/googleplay/android-developer/answer/15748846)
-- For personal developer accounts created after November 13, 2023, keep at least 12 closed testers opted in continuously for 14 days before applying for production access. [Testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465)
+| App | Bastion · Tools |
+| Package | `io.github.djcapps.bastion` |
+| Release | 1.2.0 (12) |
+| Android | 9 or later · arm64-v8a and x86_64 · target API 36 |
+| Play bundle | `android/app/build/outputs/bundle/release/app-release.aab` |
+| Universal APK | `android/app/build/outputs/apk/release/app-release.apk` |
+| Graphics | [Icon](icon-512.png), [feature graphic](feature-graphic-1024x500.png) and [four phone screenshots](screenshots/) |
+| Privacy | [Public policy URL](https://djcapps.github.io/Bastion/privacy.html) · [Release copy](PRIVACY_POLICY.md) |
+| Submission | [Artifact checks, Data safety and reviewer access](PLAY_REVIEW.md) |

@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.system.Os
+import android.system.OsConstants
 import androidx.core.content.edit
 import com.bastion.app.nativebridge.BastionNative
 import org.json.JSONArray
@@ -64,6 +66,7 @@ class BastionStore(context: Context) {
             private val digestKey = "pairing_record_digest"
             override val legacyCommitMarker: String? get() = prefs.getString(digestKey, null)
             override fun read(key: String) = prefs.getString(key, null)
+            @Suppress("UseKtx") // Migration must check the synchronous commit result.
             override fun finishMigration() {
                 val keys = listOf("ed25519_secret", "ed25519_pubkey", "hosts_json")
                 if (legacyCommitMarker != FILE_MARKER_INSTALLED || keys.any(prefs::contains)) {
@@ -72,6 +75,11 @@ class BastionStore(context: Context) {
                     check(edit.commit()) { "Could not finish pairing state migration" }
                 }
             }
+        },
+        syncDirectory = { dir ->
+            // Preserve the order of the primary, commit and mirror renames across power loss.
+            val fd = Os.open(dir.path, OsConstants.O_RDONLY, 0)
+            try { Os.fsync(fd) } finally { Os.close(fd) }
         }
     ) {
         val pair = JSONObject(BastionNative.generateKeypair())
@@ -84,11 +92,15 @@ class BastionStore(context: Context) {
     fun finishSetupGuide() = prefs.edit { remove(setupPendingKey) }
 
     internal fun loadPairedState() = paired.load()
-    fun updateHosts(change: (List<SavedHost>) -> List<SavedHost>) = paired.updateHosts(change)
+    internal fun update(change: (PairedState) -> PairedState) = paired.update(change)
 
-    fun loadMacros(): List<ScriptMacro> {
-        val raw = prefs.getString("macros_json", null)
+    // Old macros keep their original workstation key. The sandbox supports only local diagnostics.
+    private fun macroKey(local: Boolean) = if (local) "console_macros_json" else "macros_json"
+
+    fun loadMacros(local: Boolean): List<ScriptMacro> {
+        val raw = prefs.getString(macroKey(local), null)
         if (raw == null) {
+            if (local) return listOf("help", "hosts", "env", "clear").map { ScriptMacro(it, it) }
             return listOf(
                 ScriptMacro("gpus", "nvidia-smi --query-gpu=name,utilization.gpu,temperature.gpu,power.draw --format=csv"),
                 ScriptMacro("ports", "netstat -ano | findstr LISTEN"),
@@ -104,7 +116,7 @@ class BastionStore(context: Context) {
         }
     }
 
-    fun saveMacros(macros: List<ScriptMacro>) {
+    fun saveMacros(macros: List<ScriptMacro>, local: Boolean) {
         val arr = JSONArray()
         macros.forEach {
             arr.put(JSONObject().apply {
@@ -112,7 +124,7 @@ class BastionStore(context: Context) {
                 put("command", it.command)
             })
         }
-        prefs.edit().putString("macros_json", arr.toString()).apply()
+        prefs.edit { putString(macroKey(local), arr.toString()) }
     }
 
     fun loadHistory(): List<String> {
@@ -128,7 +140,7 @@ class BastionStore(context: Context) {
         list.remove(clean)
         list.add(0, clean)
         val trimmed = list.take(80)
-        prefs.edit().putString("history_json", JSONArray(trimmed).toString()).apply()
+        prefs.edit { putString("history_json", JSONArray(trimmed).toString()) }
         return trimmed
     }
 
@@ -138,18 +150,18 @@ class BastionStore(context: Context) {
     }
 
     fun setPreferredStyle(style: RenderStyle) {
-        prefs.edit().putString("render_style", style.name).apply()
+        prefs.edit { putString("render_style", style.name) }
     }
 
     fun getMagicPulse(): Boolean = prefs.getBoolean("magic_pulse", true)
 
     fun setMagicPulse(enabled: Boolean) {
-        prefs.edit().putBoolean("magic_pulse", enabled).apply()
+        prefs.edit { putBoolean("magic_pulse", enabled) }
     }
 
     fun getTermFontSp(): Float = prefs.getFloat("term_font_sp", 11.5f)
 
     fun setTermFontSp(sp: Float) {
-        prefs.edit().putFloat("term_font_sp", sp.coerceIn(7.5f, 22f)).apply()
+        prefs.edit { putFloat("term_font_sp", sp.coerceIn(7.5f, 22f)) }
     }
 }

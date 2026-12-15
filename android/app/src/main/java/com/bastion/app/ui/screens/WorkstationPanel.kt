@@ -21,7 +21,7 @@ internal fun WorkstationPanel(host: SavedHost?, snap: HostSnapshotData?, showArt
     val os = identity?.name ?: logo.label
     BoxWithConstraints(Modifier.width(228.dp).fillMaxHeight().glassSeam(vertical = true)) {
         val compact = maxHeight < 410.dp
-        val name = snap?.hostName?.ifBlank { null } ?: host?.name ?: "Workstation"
+        val name = host?.alias ?: snap?.hostName?.ifBlank { null } ?: host?.name ?: "Workstation"
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (host != null && showArt) {

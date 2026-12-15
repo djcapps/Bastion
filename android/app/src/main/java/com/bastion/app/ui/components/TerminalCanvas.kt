@@ -21,6 +21,8 @@ import kotlinx.coroutines.delay
 import kotlin.math.floor
 import kotlin.math.max
 
+private const val MAX_COLUMNS = 240
+
 /**
  * OLED canvas for the live terminal and its scrollback.
  * - Zero wrap corruption during pinch-to-zoom (debounces font change -> clean PTY resize).
@@ -82,11 +84,12 @@ fun TerminalCanvas(
 
     val holder = remember {
         object {
-            var cap = 0
-            var glyphs = CharArray(0)
+            var glyphs = IntArray(0)
             var fg = IntArray(0)
             var bg = IntArray(0)
             val meta = IntArray(6)
+            val run = CharArray(MAX_COLUMNS)
+            val metrics = Paint.FontMetrics()
         }
     }
 
@@ -103,7 +106,7 @@ fun TerminalCanvas(
                 detectTapGestures(
                     onTap = { tapFocus() },
                     onLongPress = { point ->
-                        val fm = fgPaint.fontMetrics
+                        val fm = holder.metrics
                         val height = (fm.descent - fm.ascent + fm.leading).coerceAtLeast(8f)
                         selectLine(currentScroll, ((point.y - 4f) / height).toInt().coerceAtLeast(0))
                     }
@@ -117,7 +120,7 @@ fun TerminalCanvas(
                         liveFontSp = next
                         onFontSpChange(next)
                     } else {
-                        val metrics = fgPaint.fontMetrics
+                        val metrics = holder.metrics
                         val rowHeight = (metrics.descent - metrics.ascent + metrics.leading).coerceAtLeast(8f)
                         remainder += pan.y / rowHeight
                         val lines = remainder.toInt()
@@ -137,24 +140,25 @@ fun TerminalCanvas(
 
         val textPx = with(density) { liveFontSp.sp.toPx() }
         fgPaint.textSize = textPx
-        val fm = fgPaint.fontMetrics
-        val cellW = fgPaint.measureText("M").coerceAtLeast(4f)
+        val fm = holder.metrics
+        fgPaint.getFontMetrics(fm)
+        // A rounded advance would drift away from the cursor on long ASCII runs.
+        val cellW = fgPaint.getRunAdvance("M", 0, 1, 0, 1, false, 1).coerceAtLeast(4f)
         val cellH = (fm.descent - fm.ascent + fm.leading).coerceAtLeast(8f)
         val baseline = -fm.ascent
 
         val padX = 8f
         val padY = 4f
-        val cols = floor((size.width - padX * 2f) / cellW).toInt().coerceIn(24, 240)
+        val cols = floor((size.width - padX * 2f) / cellW).toInt().coerceIn(24, MAX_COLUMNS)
         val rows = floor((size.height - padY * 2f) / cellH).toInt().coerceIn(6, 160)
 
-        if (cols != lastCols || rows != lastRows) {
+        if (cols != pendingGrid?.first || rows != pendingGrid?.second) {
             pendingGrid = cols to rows
         }
 
-        val need = max(96 * 36, max(cols * rows, max(1, lastCols * lastRows))) * 2
-        if (holder.cap < need) {
-            holder.cap = need
-            holder.glyphs = CharArray(need)
+        val need = max(96 * 36, max(cols * rows, lastCols * lastRows)) * 2
+        if (holder.glyphs.size < need) {
+            holder.glyphs = IntArray(need)
             holder.fg = IntArray(need)
             holder.bg = IntArray(need)
         }
@@ -181,6 +185,7 @@ fun TerminalCanvas(
         val drawRows = minOf(sRows, rows)
         val drawCols = minOf(sCols, cols)
         val glyphs = holder.glyphs
+        val run = holder.run
         val fgArr = holder.fg
         val bgArr = holder.bg
         val voidArgb = 0xFF000000.toInt()
@@ -205,19 +210,31 @@ fun TerminalCanvas(
                 nc.drawRect(padX + start * cellW, topY, padX + c * cellW + 0.5f, topY + cellH + 0.5f, bgPaint)
             }
 
-            // Foreground runs
+            // Batch monospaced ASCII. Fallback fonts can be wider than one VT cell.
             c = 0
             while (c < drawCols) {
-                if (glyphs[rowBase + c] == ' ') {
-                    c++
-                    continue
+                val start = c++
+                val glyph = glyphs[rowBase + start]
+                if (glyph == ' '.code) continue
+                val x = padX + start * cellW
+                val color = fgArr[rowBase + start]
+                fgPaint.color = color
+                if (glyph in 33..126) {
+                    run[0] = glyph.toChar()
+                    while (c < drawCols && fgArr[rowBase + c] == color && glyphs[rowBase + c] in 33..126) {
+                        run[c - start] = glyphs[rowBase + c].toChar()
+                        c++
+                    }
+                    nc.drawText(run, 0, c - start, x, baseY, fgPaint)
+                } else {
+                    val count = Character.toChars(glyph, run, 0)
+                    val width = fgPaint.getRunAdvance(run, 0, count, 0, count, false, count)
+                    val save = nc.save()
+                    nc.clipRect(x, topY, x + cellW, topY + cellH)
+                    if (width > cellW) nc.scale(cellW / width, 1f, x, baseY)
+                    nc.drawText(run, 0, count, x, baseY, fgPaint)
+                    nc.restoreToCount(save)
                 }
-                val fgc = fgArr[rowBase + c]
-                val start = c
-                c++
-                while (c < drawCols && fgArr[rowBase + c] == fgc && glyphs[rowBase + c] != ' ') c++
-                fgPaint.color = fgc
-                nc.drawText(glyphs, rowBase + start, c - start, padX + start * cellW, baseY, fgPaint)
             }
         }
 

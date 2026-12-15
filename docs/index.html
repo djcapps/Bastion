@@ -1,276 +1,284 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Bastion v1.0.0 | Downloads and setup</title>
-  <meta name="description" content="Download Bastion for Android and the agent for Windows, Linux or macOS. Pair your machines to check system usage and open a shell from your phone." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bastion 1.2.0 | Downloads and setup</title>
+  <meta name="description" content="Get Bastion for Android and the agent for Windows, macOS or Linux. Pair once to check live hardware, open a shell or connect to Remote Desktop.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
   <style>
     :root {
-      --void: #000000;
-      --glass: #0B0C0E;
-      --glass-2: #121418;
-      --hairline: #23262C;
-      --edge: #78808C;
-      --bone: #F2F4F8;
-      --steel: #9AA2AE;
-      --dim: #666E7A;
-      --online: #67C587;
-      --accent: #A0A8B4;
+      color-scheme:dark;
+      --text:#f2f4f8; --muted:#adb5bf; --edge:#2a2f36; --accent:#b8b4ef;
+      --mono:"JetBrains Mono",Consolas,monospace;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { background: var(--void); color: var(--bone); }
+    * { box-sizing:border-box; margin:0; }
+    [hidden] { display:none !important; }
     body {
-      font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background:
-        radial-gradient(640px 280px at 50% -60px, rgba(242,244,248,0.06), transparent 72%),
-        var(--void);
-      min-height: 100vh;
-      line-height: 1.55;
-      color: var(--bone);
+      color:var(--text); font:1rem/1.55 "Space Grotesk",system-ui,sans-serif;
+      background:radial-gradient(ellipse 640px 320px at 68% 0,#101119,transparent),#000;
     }
-    .container { width: 100%; max-width: 980px; margin: 0 auto; padding: 26px 20px 72px; }
-    nav {
-      display: flex; align-items: center; justify-content: space-between;
-      border-bottom: 1px solid var(--hairline); padding-bottom: 16px; margin-bottom: 44px;
+    .container { max-width:1020px; padding:16px 24px 38px; margin:auto; }
+    a { color:var(--text); text-decoration-color:#697381; text-underline-offset:.22em; }
+    a:hover { color:white; text-decoration-color:white; }
+    nav, footer, .links, .heading, .step { display:flex; justify-content:space-between; align-items:center; gap:14px; }
+    nav, footer { flex-wrap:wrap; gap:0 14px; font-size:.88rem; }
+    nav { padding-bottom:14px; border-bottom:1px solid var(--edge); }
+    nav a, footer a, .links a { display:inline-flex; align-items:center; min-height:44px; color:var(--muted); text-decoration:none; }
+    nav a:hover, footer a:hover, .links a:hover { text-decoration:underline; }
+    .links { justify-content:flex-start; flex-wrap:wrap; gap:0 20px; font-size:.87rem; }
+    .heading { padding:36px 0 30px; }
+    .devices { width:190px; flex:none; }
+    h1, h2, h3 { line-height:1.2; letter-spacing:-.025em; }
+    h1 { font-size:clamp(1.8rem,4.8vw,2.95rem); margin-bottom:12px; }
+    h2 { font-size:1.52rem; margin:13px 0 18px; }
+    h3 { font-size:1.03rem; font-weight:600; margin-bottom:4px; }
+    p { color:var(--muted); text-wrap:pretty; }
+    .heading p { max-width:58ch; font-size:1.05rem; }
+    strong, code { color:var(--text); }
+    code { font: .85em/1.65 var(--mono); overflow-wrap:anywhere; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+    .grid:has(.script[open]) { align-items:start; }
+    .panel {
+      padding:clamp(20px,3.2vw,28px); border:1px solid var(--edge); border-radius:12px;
+      background:linear-gradient(145deg,#11141ae6,#090a0bf2 75%); box-shadow:0 1px 0 #ffffff06 inset;
     }
-    .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--bone); font-weight: 700; letter-spacing: 0.14em; font-size: 16px; }
-    .nav-links { display: flex; align-items: center; gap: 18px; font-size: 13.5px; }
-    .nav-links a { color: var(--steel); text-decoration: none; transition: color .15s; }
-    .nav-links a:hover { color: var(--bone); }
-
-    .hero { text-align: center; max-width: 720px; margin: 0 auto 38px; }
-    .pill-tag {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 5px 12px; border-radius: 999px; font-size: 11.5px; letter-spacing: 0.1em;
-      text-transform: uppercase; background: var(--glass); border: 1px solid var(--hairline);
-      color: var(--steel); margin-bottom: 18px; font-weight: 600;
+    .step { color:var(--accent); font:600 .74rem/1.5 var(--mono); text-transform:uppercase; letter-spacing:.09em; }
+    .step span { color:var(--muted); letter-spacing:0; font-weight:400; text-transform:none; }
+    section { font-size:.945rem; scroll-margin-top:18px; }
+    label { display:block; color:var(--muted); margin-bottom:6px; font-size:.87rem; }
+    select, .button, button {
+      border-radius:7px; border:1px solid #3c434e; font:inherit;
+      font-size:.96rem; font-weight:600; cursor:pointer;
+      min-height:46px; padding:10px 14px; background:#060708; color:var(--text);
     }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--online); box-shadow: 0 0 8px rgba(103,197,135,.6); }
-    h1 { font-size: clamp(32px, 5vw, 48px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.12; margin-bottom: 14px; }
-    .subtitle { color: var(--steel); font-size: 16.5px; max-width: 580px; margin: 0 auto; }
-
-    .download-card {
-      background: var(--glass); border: 1px solid var(--hairline); border-radius: 14px;
-      padding: 26px; margin-bottom: 24px;
-      box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    select, .button { display:flex; width:100%; margin-bottom:12px; }
+    .button { align-items:center; justify-content:center; gap:10px; background:var(--text); color:#060708; text-align:center; text-decoration:none; border-color:transparent; }
+    .button:hover { background:#dfe2e9; color:#000; }
+    button:hover, select:hover { border-color:#929ba7; }
+    .button:active, button:active { transform:translateY(1px); }
+    :focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
+    #dlMeta { margin-bottom:10px; }
+    summary { padding:13px 0; cursor:pointer; font-weight:600; }
+    summary::marker { color:var(--accent); }
+    summary:hover { color:white; }
+    .script, #hostSummary { margin-top:16px; border-top:1px solid var(--edge); }
+    .script p, .script summary { font-size:.9rem; }
+    .command { background:#010203; border:1px solid var(--edge); border-radius:7px; padding:14px; margin:12px 0; }
+    .command code { display:block; white-space:pre-wrap; user-select:all; }
+    .command button { font-size:.85rem; margin-top:12px; min-height:44px; }
+    #setupAddress { display:block; font-size:.9rem; margin:10px 0 14px; user-select:all; }
+    #handoff .button { margin:0; }
+    .steps { list-style:none; padding:7px 0 0; }
+    .steps li { display:grid; grid-template-columns:auto minmax(0,1fr); gap:14px; }
+    .steps li + li { margin-top:18px; }
+    .steps svg { width:21px; height:21px; color:var(--accent); }
+    .tour { display:grid; grid-template-columns:1fr 1.18fr; align-items:center; gap:clamp(24px,4vw,54px); margin:18px 0; }
+    .tour h2 { margin:0 0 12px; }
+    .watch { display:inline-flex; align-items:center; gap:10px; min-height:44px; margin-top:10px; font-weight:600; }
+    .watch svg { color:var(--accent); }
+    .stills { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(8px,1.3vw,14px); }
+    .stills a { color:var(--muted); font-size:.82rem; text-align:center; cursor:zoom-in; text-decoration:none; }
+    .stills img { display:block; width:100%; height:auto; aspect-ratio:9/16; object-fit:contain; margin-bottom:8px; background:#070809; border:1px solid #414651; border-radius:9px; }
+    .stills a:hover img, .stills a:focus-visible img { border-color:var(--accent); }
+    .stills a:hover { color:var(--text); }
+    .help p + p { margin-top:10px; }
+    .help details { border-top:1px solid var(--edge); }
+    .help summary { font-size:1.02rem; padding:17px 0; }
+    .help p { max-width:76ch; margin:0 0 18px 21px; }
+    footer { border-top:1px solid var(--edge); padding-top:14px; color:var(--muted); }
+    @media(max-width:760px) {
+      .container { max-width:560px; padding:10px 16px 28px; }
+      .heading { padding:24px 0; }
+      .heading p { font-size:.97rem; }
+      .devices { display:none; }
+      .grid, .tour { grid-template-columns:minmax(0,1fr); }
+      .tour { gap:14px; }
+      nav { padding-bottom:8px; }
+      nav img { width:94px; height:auto; }
+      .links { gap:0 14px; }
+      h2 { font-size:1.35rem; }
     }
-    .os-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
-    .os-tab {
-      background: var(--glass-2); color: var(--steel); border: 1px solid var(--hairline);
-      border-radius: 999px; padding: 7px 15px; font-size: 13px; font-weight: 600;
-      cursor: pointer; font-family: inherit; transition: all .15s;
+    @media(max-width:460px) {
+      nav .links { width:100%; justify-content:space-between; gap:0 7px; font-size:.82rem; }
+      h1 { font-size:clamp(1.56rem,8vw,1.8rem); }
+      .panel { padding:17px; }
+      .step { gap:6px; font-size:.7rem; }
+      .stills a { font-size:.77rem; }
     }
-    .os-tab:hover { color: var(--bone); border-color: var(--edge); }
-    .os-tab.active { background: #191C22; color: var(--bone); border-color: var(--edge); }
-
-    .dl-main {
-      display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center;
-      padding-bottom: 20px; border-bottom: 1px solid var(--hairline);
-    }
-    @media (max-width: 680px) { .dl-main { grid-template-columns: 1fr; } }
-    .dl-title { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
-    .dl-meta { font-family: "JetBrains Mono", monospace; font-size: 12.5px; color: var(--dim); }
-    .btn-primary {
-      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-      background: var(--bone); color: #000000; text-decoration: none;
-      border-radius: 10px; padding: 13px 22px; font-weight: 700; font-size: 14.5px;
-      transition: background .15s, transform .1s; white-space: nowrap;
-    }
-    .btn-primary:hover { background: #DDE2EA; }
-    .btn-primary:active { transform: translateY(1px); }
-
-    .oneliner-wrap { margin-top: 18px; }
-    .overline { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); font-weight: 600; margin-bottom: 8px; }
-    .cmd-box {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      background: #050607; border: 1px solid var(--hairline); border-radius: 9px;
-      padding: 11px 14px; font-family: "JetBrains Mono", monospace; font-size: 13px; color: var(--bone);
-    }
-    .cmd-box code { overflow: auto; overflow-wrap: anywhere; min-width: 0; }
-    .btn-copy {
-      background: var(--glass-2); color: var(--bone); border: 1px solid var(--hairline);
-      border-radius: 7px; padding: 6px 12px; font-size: 12px; font-weight: 600;
-      cursor: pointer; font-family: inherit; flex-shrink: 0;
-    }
-    .btn-copy:hover { border-color: var(--edge); }
-    .secondary-links {
-      margin-top: 14px; display: flex; flex-wrap: wrap; gap: 16px;
-      font-family: "JetBrains Mono", monospace; font-size: 12px;
-    }
-    .secondary-links a { color: var(--steel); text-decoration: none; }
-    .secondary-links a:hover { color: var(--bone); text-decoration: underline; }
-
-    .guide-link, .setup a {
-      color: var(--bone); text-underline-offset: .2em; text-decoration-color: var(--edge);
-    }
-    .guide-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
-    .setup {
-      padding: clamp(18px, 4vw, 28px); background: var(--glass);
-      border: 1px solid var(--hairline); border-radius: 4px; margin-bottom: 24px;
-    }
-    .setup-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-    .setup-header h2 { margin: 0; line-height: 1.2; }
-    .setup-header form { display: none; }
-    .setup ol { padding-left: 1.6em; }
-    .setup li { padding-left: 5px; margin-top: 16px; }
-    .setup li::marker { font: 600 13px "JetBrains Mono", monospace; color: var(--steel); }
-    .setup h3 { font-size: 16px; }
-    .setup p { color: var(--steel); font-size: 14px; margin-top: 4px; }
-    .setup a { display: inline-block; padding-block: 7px; }
-    .setup [hidden] { display: none; }
-    .setup .android-next { border-bottom: 1px solid var(--hairline); margin-top: 16px; padding-bottom: 12px; }
-    .setup-dialog {
-      margin: auto; width: min(540px, calc(100% - 24px)); max-height: calc(100% - 24px);
-      color: var(--bone); background: var(--glass); border: 1px solid var(--edge);
-      border-radius: 6px; overscroll-behavior: contain;
-    }
-    .setup-dialog::backdrop { background: rgba(0, 0, 0, .78); }
-    .setup-dialog .setup { border: 0; margin: 0; }
-    .setup-dialog .setup-header form { display: block; }
-
-    .specs {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;
-      background: var(--glass); border: 1px solid var(--hairline); border-radius: 12px; padding: 20px;
-    }
-    @media (max-width: 680px) { .specs { grid-template-columns: 1fr; } }
-    .spec-item strong { display: block; font-size: 14px; margin-bottom: 3px; }
-    .spec-item span { font-size: 13px; color: var(--steel); }
-
-    footer {
-      margin-top: 42px; padding-top: 18px; border-top: 1px solid var(--hairline);
-      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
-      font-size: 12.5px; color: var(--dim);
-    }
-    footer a { color: var(--steel); text-decoration: none; }
-    footer a:hover { color: var(--bone); }
-      h2 { font-size: 24px; margin-bottom: 16px; }
-    .actions { display:flex; justify-content:center; gap:12px; flex-wrap:wrap; margin:24px auto 12px; }
-    .btn-secondary { display:inline-flex; align-items:center; justify-content:center; padding:12px 20px; color:var(--bone); border:1px solid var(--edge); text-decoration:none; font-weight:600; border-radius:4px; }
-    .release-note { color:var(--steel); font:12px/1.6 "JetBrains Mono",monospace; }
-    :focus-visible { outline:2px solid #b5b2ed; outline-offset:3px; }
-    .download-card,.specs,.btn-primary,.cmd-box { border-radius:4px; box-shadow:none; }
-    .os-tab,.btn-copy { min-height:44px; }
-    .dl-meta,.overline,footer { color:var(--steel); }
-    @media(max-width:480px){.actions a{width:100%}.container{padding-inline:16px}nav{margin-bottom:28px}}
   </style>
-  <noscript><style>.os-tabs, .oneliner-wrap, .setup-dialog { display: none; }</style></noscript>
+  <noscript><style>.requires-js { display:none; }</style></noscript>
 </head>
 <body>
-<div class="container">
-  <nav>
-    <a class="brand" href="./">
-      <img src="media/bastion-lockup.svg" alt="Bastion" width="112" height="30" />
-    </a>
-    <div class="nav-links">
+<div class="container" id="download">
+  <nav aria-label="Main navigation">
+    <a href="./"><img src="media/bastion-lockup.svg" alt="Bastion home" width="112" height="30"></a>
+    <div class="links">
+      <a id="openSetup" href="#pairing">Pairing guide</a>
       <a href="./examples.html">Examples</a>
-      <a id="navReleases" href="https://github.com/djcapps/Bastion/releases">Releases</a>
+      <a id="navReleases" href="https://github.com/djcapps/Bastion/releases/tag/v1.2.0">Releases</a>
       <a href="./privacy.html">Privacy</a>
     </div>
   </nav>
-
   <main>
-  <section class="hero">
-    <h1>Bastion for Android</h1>
-    <p class="subtitle">Check CPU, memory and disk usage on your servers and open a shell from your phone. Install the agent on each machine you want to reach.</p>
-    <div class="actions">
-      <a class="btn-primary" id="androidDownload" href="https://github.com/djcapps/Bastion/releases/download/v1.0.0/bastion-android.apk">Download Android APK</a>
-      <a class="btn-secondary" href="#download">Download host agent</a>
-    </div>
-    <p class="release-note" id="androidStatus">v1.0.0 · Android 9 or later · ARM64 and x86_64</p>
-    <a class="guide-link" id="openSetup" href="#pairing">Pairing guide</a>
-  </section>
-
-  <section class="download-card" id="download" aria-labelledby="hostHeading">
-    <h2 id="hostHeading">Host agent</h2>
-    <noscript><p>Choose the download for your computer from the <a class="guide-link" href="https://github.com/djcapps/Bastion/releases/tag/v1.0.0">v1.0.0 release files</a>.</p></noscript>
-    <div class="os-tabs" role="group" aria-label="Host platform">
-      <button class="os-tab active" data-os="windows" onclick="selectOs('windows')">Windows (x64)</button>
-      <button class="os-tab" data-os="macos-arm64" onclick="selectOs('macos-arm64')">macOS (Apple Silicon)</button>
-      <button class="os-tab" data-os="macos-x64" onclick="selectOs('macos-x64')">macOS (Intel)</button>
-      <button class="os-tab" data-os="linux-x64" onclick="selectOs('linux-x64')">Linux (x64)</button>
-      <button class="os-tab" data-os="linux-arm64" onclick="selectOs('linux-arm64')">Linux (ARM64)</button>
-    </div>
-
-    <div class="dl-main">
+    <header class="heading">
       <div>
-        <div class="dl-title" id="dlTitle">Windows x64</div>
-        <div class="dl-meta" id="dlMeta">Open the executable to see the pairing code.</div>
+        <h1>Connect your computer</h1>
+        <p>Check CPU and memory use, open a shell or use Remote Desktop from Android. Scan once and Bastion remembers your computer.</p>
       </div>
-      <a class="btn-primary" id="dlBtn" href="https://github.com/djcapps/Bastion/releases/download/v1.0.0/bastion-agent-windows-x64.exe">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span id="dlBtnLabel">Download .exe</span>
-      </a>
+      <svg class="devices" aria-hidden="true" viewBox="0 0 196 108" fill="none" stroke="#cdd3dd" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+        <rect x="9" y="9" width="138" height="83" rx="7" fill="#0b0c10"/>
+        <path d="M62 92v10m32-10v10m-47 1h62"/>
+        <path d="M49 31h8v5h6v-5h8v5h6v-5h8v26L67 75 49 57z" stroke="none" fill="#f2f4f8"/>
+        <path d="m57 45 7 6-7 6" stroke="#090a0b" stroke-width="3"/>
+        <path d="M69 57h7" stroke="#7e7bb8" stroke-width="3"/>
+        <rect x="126" y="27" width="56" height="78" rx="7" fill="#07080b"/>
+        <path d="M149 34h10m-12 63h14"/>
+        <path d="M140 59v-6h6m16 0h6v6m0 14v6h-6m-16 0h-6v-6" stroke="#969faf"/>
+        <path d="m146 66 5 5 11-11" stroke="#83dfb8" stroke-width="3"/>
+      </svg>
+    </header>
+
+    <div class="grid">
+      <section class="panel" aria-labelledby="hostHeading">
+        <div class="step">01 / Computer <span>Release 1.2.0</span></div>
+        <h2 id="hostHeading">Get Bastion Agent</h2>
+        <div id="handoff" hidden>
+          <p>Open this page on your Windows, Mac or Linux computer. Run the agent there to get a private pairing code.</p>
+          <code id="setupAddress">djcapps.github.io/Bastion</code>
+          <button class="button" id="copyLink" aria-live="polite">Copy setup link</button>
+        </div>
+        <details id="hostFiles" open>
+          <summary id="hostSummary" hidden>Computer downloads</summary>
+          <noscript>
+            <p>Choose your computer’s file from the <a id="setupHostLink" href="https://github.com/djcapps/Bastion/releases/tag/v1.2.0">release downloads</a>. Open the Windows executable or extract the macOS or Linux archive and run <code>./bastion-agent</code>. Keep the pairing code private.</p>
+          </noscript>
+          <div class="requires-js">
+            <label for="platform">Operating system</label>
+            <select id="platform">
+              <option value="windows-x64">Windows · x64</option>
+              <option value="macos-arm64">macOS · Apple silicon</option>
+              <option value="macos-x64">macOS · Intel</option>
+              <option value="linux-x64">Linux · x64</option>
+              <option value="linux-arm64">Linux · ARM64</option>
+            </select>
+            <a class="button" id="dlBtn" href="https://github.com/djcapps/Bastion/releases/download/v1.2.0/bastion-agent-windows-x64.exe">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M4 16v4h16v-4M12 3v12m-5-5 5 5 5-5"/>
+              </svg>
+              <span id="dlBtnLabel">Download agent (.exe)</span>
+            </a>
+            <p id="dlMeta" aria-live="polite"></p>
+            <p>Keep the code private. A paired phone can run commands using your account.</p>
+            <details class="script">
+              <summary id="cmdLabel">Install with PowerShell</summary>
+              <p><a id="sourceLink" href="https://github.com/djcapps/Bastion/blob/v1.2.0/docs/install.ps1">Review the install script</a> before running it. It checks the download, updates the agent and starts it at login. An update can end running shells.</p>
+              <div class="command">
+                <code id="cmdText"></code>
+                <button id="copyBtn" aria-live="polite">Copy command</button>
+              </div>
+            </details>
+          </div>
+          <div class="links">
+            <a id="allReleasesLink" href="https://github.com/djcapps/Bastion/releases/tag/v1.2.0">All release files</a>
+            <a id="checksumsLink" href="https://github.com/djcapps/Bastion/releases/download/v1.2.0/SHA256SUMS.txt">SHA-256 checksums</a>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel" id="pairing" aria-labelledby="setupTitle">
+        <div class="step">02 / Android <span>Android 9 or later</span></div>
+        <h2 id="setupTitle">Pair your phone</h2>
+        <a class="button" id="androidDownload" href="https://github.com/djcapps/Bastion/releases/download/v1.2.0/bastion-android.apk">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 16v4h16v-4M12 3v12m-5-5 5 5 5-5"/>
+          </svg>
+          Download Android APK
+        </a>
+        <ol class="steps">
+          <li>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7">
+              <path d="M2 8a15 15 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 16a6 6 0 0 1 8 0M12 20h.01"/>
+            </svg>
+            <div>
+              <h3>Use the same Wi-Fi or VPN</h3>
+              <p>Connect both devices to a trusted network. Away from home, use a private VPN such as <a href="https://tailscale.com/download">Tailscale</a> on both.</p>
+            </div>
+          </li>
+          <li>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7">
+              <path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M4 12h16"/>
+            </svg>
+            <div>
+              <h3>Scan the one-time code</h3>
+              <p>Open Bastion and tap <strong>Scan QR code</strong>. To paste a link or choose a saved image, tap <strong>Use a link or QR image</strong>.</p>
+            </div>
+          </li>
+          <li>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7">
+              <path d="M12 3v9M6.5 5.5a9 9 0 1 0 11 0"/>
+            </svg>
+            <div>
+              <h3>Keep the agent running</h3>
+              <p>Choose <strong>Run at login</strong> on the computer. If the connection drops, Bastion reconnects when the computer is reachable again.</p>
+            </div>
+          </li>
+        </ol>
+      </section>
     </div>
 
-    <div class="oneliner-wrap">
-      <div class="overline" id="cmdLabel">Install at login with PowerShell</div>
-      <div class="cmd-box">
-        <code id="cmdText"></code>
-        <button class="btn-copy" id="copyBtn" aria-live="polite" onclick="copyCmd()">Copy</button>
+    <section class="tour panel" aria-labelledby="tourTitle">
+      <div>
+        <h2 id="tourTitle">Bastion on Android</h2>
+        <p>See what happens when a workstation goes offline and comes back. You can also open the phone console and run commands right on Android.</p>
+        <a class="watch" href="./examples.html#recordings">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg>
+          Watch the screen recordings
+        </a>
       </div>
-      <div class="secondary-links">
-        <a id="allReleasesLink" href="https://github.com/djcapps/Bastion/releases/tag/v1.0.0">All v1.0.0 downloads</a>
-        <a id="checksumsLink" href="https://github.com/djcapps/Bastion/releases/download/v1.0.0/SHA256SUMS.txt">SHA256 checksums</a>
-        <a id="sourceLink" href="./install.ps1">Read the install script</a>
+      <div class="stills">
+        <a href="media/120-deck.png"><img src="media/120-deck.png" width="1080" height="1920" loading="lazy" alt="Live hardware readings from a paired computer">Hardware</a>
+        <a href="media/120-setup.png"><img src="media/120-setup.png" width="1080" height="1920" loading="lazy" alt="The setup guide with scanning and pairing options">Setup</a>
+        <a href="media/120-console.png"><img src="media/120-console.png" width="1080" height="1920" loading="lazy" alt="A local command session on Android">Console</a>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="setup" id="pairing" aria-labelledby="setupTitle">
-    <div class="setup-header">
-      <h2 id="setupTitle" tabindex="-1">Pair a workstation</h2>
-      <form method="dialog"><button type="submit" class="btn-copy">Close</button></form>
-    </div>
-    <p id="androidNext" class="android-next" hidden>
-      Open the downloaded APK on your phone. If Android asks, allow installation from the browser or file manager you used. Then open Bastion.
-    </p>
-    <ol>
-      <li>
-        <h3>Connect both devices</h3>
-        <p>At home, connect your phone and computer to the same LAN. If you want to connect while you're away, install Tailscale on both devices and join the same Tailscale network before pairing.</p>
-        <a href="https://tailscale.com/download">Get Tailscale</a>
-      </li>
-      <li>
-        <h3>Open the host agent on your computer</h3>
-        <p>On Windows, open the downloaded <code>.exe</code>. On Linux or macOS, extract the archive and run <code>./bastion-agent</code>. Leave it running. To start the agent at login, choose <strong>Install &amp; Start on Boot</strong> in its dashboard.</p>
-        <a id="setupHostLink" href="https://github.com/djcapps/Bastion/releases/tag/v1.0.0">Host downloads</a>
-      </li>
-      <li>
-        <h3>Scan the computer’s QR code</h3>
-        <p>In Bastion, tap <strong>Pair workstation</strong>, then <strong>Scan QR code</strong> and point your phone at the code on your computer. You can also paste the pairing link. Tap the saved workstation to check its readings or open a shell.</p>
-        <a id="setupGuideLink" href="https://github.com/djcapps/Bastion#troubleshooting">Troubleshoot a connection</a>
-      </li>
-    </ol>
-  </section>
-  <dialog id="setupDialog" class="setup-dialog" aria-labelledby="setupTitle"></dialog>
-
-  <section class="specs" aria-label="Using Bastion">
-    <div class="spec-item">
-      <strong>Saved workstations</strong>
-      <span>Bastion remembers paired machines while they are offline. Install updates over the existing app to keep your pairings.</span>
-    </div>
-    <div class="spec-item">
-      <strong>Headless servers</strong>
-      <span>Run <code>bastion-agent serve --pair --no-browser</code> and scan the QR code in your SSH window. Your phone connects to the agent on TCP port 9842 by default. <a href="./examples.html#proxmox">My Proxmox setup on the 1.1 source build</a></span>
-    </div>
-    <div class="spec-item">
-      <strong>Interactive shells</strong>
-      <span>Your shell runs as the user who started the agent. If your connection drops, reconnect and tap Resume session while the process is still running.</span>
-    </div>
-    <div class="spec-item">
-      <strong>Device access</strong>
-      <span>The phone pins the computer's TLS certificate during pairing. Use the dashboard on the computer to revoke a phone or generate a fresh pairing code.</span>
-    </div>
-  </section>
+    <section class="help" aria-label="More setup help">
+      <details>
+        <summary>Getting a fresh QR code</summary>
+        <p>Each code works once and expires after 10 minutes. Reopen Bastion Agent on the computer and choose <strong>New code</strong> or <strong>Pair another phone</strong>. On a phone with a saved computer, open the menu and choose <strong>Pair workstation</strong>.</p>
+      </details>
+      <details>
+        <summary>Using Remote Desktop</summary>
+        <p>You’ll need an RDP service on the computer and a separate desktop login. The agent alone is enough for hardware readings and shells. <a href="https://github.com/djcapps/Bastion/blob/v1.2.0/docs/rdp.md">Read the Remote Desktop guide</a>.</p>
+      </details>
+      <details>
+        <summary>Keeping saved computers and sessions</summary>
+        <p>Keep Bastion installed and update it in place. Clearing app data or removing a workstation means you’ll need a fresh code. On the computer, keep the agent’s data directory when you update.</p>
+        <p>When the connection returns, Bastion can reattach a terminal tab if the same agent is still running the shell. Restarting the agent ends those shells.</p>
+      </details>
+      <details>
+        <summary>Headless servers</summary>
+        <p>In an SSH session, run <code>./bastion-agent serve --pair --no-browser</code> from the extracted folder and scan the code in your terminal. If the agent is already running, use <code>./bastion-agent pair</code> as the same user.</p>
+        <p>The phone connects to the agent on TCP port 9842 by default. <a href="./examples.html#proxmox">See the Proxmox setup</a>.</p>
+      </details>
+      <details>
+        <summary>Device access and troubleshooting</summary>
+        <p>Only pair a phone you trust. It can run commands as the computer user who started the agent. The phone pins the computer’s TLS certificate during pairing. Use the computer’s dashboard to revoke a phone.</p>
+        <p>Keep the computer awake and the agent running. Check that both devices can reach one another on your LAN or VPN. <a id="setupGuideLink" href="https://github.com/djcapps/Bastion#troubleshooting">Troubleshoot a connection</a>.</p>
+      </details>
+      <details id="android">
+        <summary>Android app and updates</summary>
+        <p id="androidStatus">For direct installation, use the <a href="https://github.com/djcapps/Bastion/releases/download/v1.2.0/bastion-android.apk">Bastion 1.2.0 APK</a> on Android 9 or later with ARM64 or x86_64. If you installed Bastion through Google Play, get your updates there.</p>
+        <p>The <a id="androidBundle" href="https://github.com/djcapps/Bastion/releases/download/v1.2.0/bastion-android.aab">Android App Bundle (.aab)</a> is for publishing through Google Play.</p>
+      </details>
+    </section>
   </main>
-
   <footer>
-    <span>Bastion v1.0.0</span>
-    <div style="display:flex;gap:16px">
+    <span>Bastion for Android</span>
+    <div class="links">
       <a href="./privacy.html">Privacy Policy</a>
       <a id="footerGitHub" href="https://github.com/djcapps/Bastion">GitHub</a>
     </div>
@@ -278,106 +286,64 @@
 </div>
 
 <script>
-  const DEFAULT_REPO = "djcapps/Bastion";
-  const release = `https://github.com/${DEFAULT_REPO}/releases/download/v1.0.0/`;
-  const installSite = "https://djcapps.github.io/Bastion/";
-  const platforms = {
-    windows: {
-      name: "Windows x64",
-      asset: "bastion-agent-windows-x64.exe",
-      instructions: "Open the executable to see the pairing code."
-    },
-    "macos-arm64": {
-      name: "macOS on Apple silicon",
-      asset: "bastion-agent-macos-arm64.tar.gz",
-      instructions: "Extract the archive and run ./bastion-agent in Terminal."
-    },
-    "macos-x64": {
-      name: "macOS on Intel",
-      asset: "bastion-agent-macos-x64.tar.gz",
-      instructions: "Extract the archive and run ./bastion-agent in Terminal."
-    },
-    "linux-x64": {
-      name: "Linux x86_64",
-      asset: "bastion-agent-linux-x64.tar.gz",
-      instructions: "Extract the archive and run ./bastion-agent from the extracted folder."
-    },
-    "linux-arm64": {
-      name: "Linux ARM64",
-      asset: "bastion-agent-linux-arm64.tar.gz",
-      instructions: "For 64-bit ARM Linux. Extract the archive and run ./bastion-agent."
-    }
-  };
+  const byId = id => document.getElementById(id);
+  const platform = byId("platform");
+  const tag = "v1.2.0";
+  const repository = "https://github.com/djcapps/Bastion";
+  const userAgent = navigator.userAgent.toLowerCase();
+  const phone = /android|iphone|ipad/.test(userAgent) || (userAgent.includes("mac") && navigator.maxTouchPoints > 1);
 
-  function selectOs(key) {
-    const platform = platforms[key];
-    const windows = key === "windows";
-    document.querySelectorAll(".os-tab").forEach(tab => {
-      const selected = tab.dataset.os === key;
-      tab.classList.toggle("active", selected);
-      tab.setAttribute("aria-pressed", String(selected));
+  if (phone) {
+    byId("hostFiles").open = false;
+    byId("hostSummary").hidden = false;
+    byId("handoff").hidden = false;
+  } else if (userAgent.includes("mac")) {
+    platform.value = "macos-arm64";
+  } else if (userAgent.includes("linux")) {
+    platform.value = /aarch64|arm64/.test(userAgent) ? "linux-arm64" : "linux-x64";
+  }
+
+  function selectPlatform() {
+    const windows = platform.value === "windows-x64";
+    const extension = windows ? ".exe" : ".tar.gz";
+    const release = repository + "/releases/download/" + tag + "/";
+    const script = "/docs/install." + (windows ? "ps1" : "sh");
+    const installer = "https://raw.githubusercontent.com/djcapps/Bastion/" + tag + script;
+    byId("dlBtn").href = release + "bastion-agent-" + platform.value + extension;
+    byId("dlBtnLabel").textContent = "Download agent (" + extension + ")";
+    byId("dlMeta").textContent = windows
+      ? "Open the downloaded .exe. The first time you run the agent, your browser shows a QR code for 10 minutes."
+      : "Extract the archive and run ./bastion-agent in that folder. Your first QR code opens in your browser for 10 minutes.";
+    byId("sourceLink").href = repository + "/blob/" + tag + script;
+    byId("cmdLabel").textContent = windows ? "Install with PowerShell" : "Install from a terminal";
+    byId("cmdText").textContent = windows
+      ? "$env:BASTION_TAG='" + tag + "'; Invoke-RestMethod " + installer + " | Invoke-Expression"
+      : "curl -fsSL " + installer + " | BASTION_TAG=" + tag + " sh";
+    byId("copyBtn").textContent = "Copy command";
+  }
+
+  function copyOnClick(button, source, link) {
+    button.addEventListener("click", async () => {
+      const value = link || source.textContent;
+      try {
+        await navigator.clipboard.writeText(value);
+        if (link || source.textContent === value) button.textContent = "Copied";
+      } catch {
+        if (!link && source.textContent !== value) return;
+        const range = document.createRange();
+        range.selectNodeContents(source);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        button.textContent = "Selected · Copy manually";
+      }
     });
-    document.getElementById("dlTitle").textContent = platform.name;
-    document.getElementById("dlMeta").textContent = platform.instructions;
-    document.getElementById("dlBtnLabel").textContent = windows ? "Download .exe" : "Download .tar.gz";
-    document.getElementById("dlBtn").href = release + platform.asset;
-    document.getElementById("cmdLabel").textContent = windows
-      ? "Start at login with PowerShell"
-      : "Start at login with the shell installer";
-    document.getElementById("sourceLink").href = windows ? "./install.ps1" : "./install.sh";
-    document.getElementById("cmdText").textContent = windows
-      ? `$env:BASTION_TAG='v1.0.0'; irm ${installSite}install.ps1 | iex`
-      : `curl -fsSL ${installSite}install.sh | BASTION_TAG=v1.0.0 sh`;
-    document.getElementById("copyBtn").textContent = "Copy";
   }
 
-  function hostPlatform() {
-    const ua = navigator.userAgent.toLowerCase();
-    if (/android|iphone|ipad/.test(ua)) return "windows";
-    if (/mac/.test(ua)) return "macos-arm64";
-    if (/linux/.test(ua)) return /aarch64|arm64/.test(ua) ? "linux-arm64" : "linux-x64";
-    return "windows";
-  }
-
-  async function copyCmd() {
-    const code = document.getElementById("cmdText");
-    const button = document.getElementById("copyBtn");
-    try {
-      await navigator.clipboard.writeText(code.textContent);
-      button.textContent = "Copied";
-    } catch {
-      const range = document.createRange();
-      range.selectNodeContents(code);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      button.textContent = "Ready to copy";
-    }
-  }
-
-  selectOs(hostPlatform());
-
-  const dialog = document.getElementById("setupDialog");
-  const guide = document.getElementById("openSetup");
-  const apk = document.getElementById("androidDownload");
-  if (typeof dialog.showModal === "function") {
-    dialog.append(document.getElementById("pairing"));
-    for (const trigger of [guide, apk, document.getElementById("dlBtn")]) {
-      trigger.addEventListener("click", event => {
-        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        if (trigger === guide) event.preventDefault();
-        document.getElementById("androidNext").hidden = trigger !== apk;
-        dialog.showModal();
-        document.getElementById("setupTitle").focus();
-      });
-    }
-    guide.setAttribute("aria-haspopup", "dialog");
-    function openLinkedGuide() {
-      if (location.hash === "#pairing" && !dialog.open) guide.click();
-    }
-    window.addEventListener("hashchange", openLinkedGuide);
-    openLinkedGuide();
-  }
+  selectPlatform();
+  platform.addEventListener("change", selectPlatform);
+  copyOnClick(byId("copyBtn"), byId("cmdText"));
+  copyOnClick(byId("copyLink"), byId("setupAddress"), "https://djcapps.github.io/Bastion/#download");
 </script>
 </body>
 </html>

@@ -335,11 +335,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let identity = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
         let key = PrivatePkcs8KeyDer::from(identity.key_pair.serialize_der()).into();
-        #[allow(deprecated)] // The agent uses rustls' ring provider.
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let tls = rustls::ServerConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .unwrap()
+        let tls = rustls::ServerConfig::builder()
             .with_no_client_auth()
             .with_single_cert(vec![identity.cert.der().clone()], key)
             .unwrap();

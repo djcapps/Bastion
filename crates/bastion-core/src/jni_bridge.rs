@@ -14,6 +14,8 @@ use tokio::sync::mpsc;
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static STATE: OnceLock<Mutex<BridgeState>> = OnceLock::new();
+// Only command workers acquire this lock. UI completions use the published snapshot.
+static LOCAL_COMMAND: Mutex<()> = Mutex::new(());
 
 fn rt() -> &'static Runtime {
     RUNTIME.get_or_init(|| {
@@ -37,6 +39,7 @@ struct BridgeState {
     // Terminal byte cursor and current transport. Reset together with the terminal grid.
     remote_cursors: HashMap<i64, (i64, u64)>,
     local_shell: LocalShell,
+    running_local: Option<i64>,
     agents: HashMap<i64, Arc<AgentConnection>>,
     /// Queue of JSON UI events drained smoothly by Compose UI loop.
     events: VecDeque<String>,
@@ -213,28 +216,28 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_termSnaps
     _class: JClass,
     term_id: jlong,
     scroll_offset: jint,
-    out_glyphs: JCharArray,
+    out_glyphs: JIntArray,
     out_fg: JIntArray,
     out_bg: JIntArray,
     out_meta: JIntArray, // [cols, rows, cursor_col, cursor_row, cursor_visible, scrollback_len]
 ) -> jboolean {
-    let st = state().lock().unwrap();
-    let Some(vt) = st.terminals.get(&term_id) else {
-        return JNI_FALSE;
-    };
     // Compose may have measured a new grid before the PTY's debounced resize completed.
-    // JNI throws on an undersized region; skip that frame until the buffers match.
-    let cells = (vt.cols() * vt.rows()) as i32;
-    if env.get_array_length(&out_glyphs).unwrap_or(0) < cells
-        || env.get_array_length(&out_fg).unwrap_or(0) < cells
-        || env.get_array_length(&out_bg).unwrap_or(0) < cells
-        || env.get_array_length(&out_meta).unwrap_or(0) < 6
-    {
+    let capacity = env.get_array_length(&out_glyphs).unwrap_or(0)
+        .min(env.get_array_length(&out_fg).unwrap_or(0))
+        .min(env.get_array_length(&out_bg).unwrap_or(0));
+    if env.get_array_length(&out_meta).unwrap_or(0) < 6 {
         return JNI_FALSE;
     }
-    let snap = vt.snapshot(scroll_offset.max(0) as usize);
-    let fg_i32: Vec<i32> = snap.fg.iter().map(|&c| c as i32).collect();
-    let bg_i32: Vec<i32> = snap.bg.iter().map(|&c| c as i32).collect();
+    let snap = {
+        let st = state().lock().unwrap();
+        let Some(vt) = st.terminals.get(&term_id) else {
+            return JNI_FALSE;
+        };
+        if vt.cols() * vt.rows() > capacity as usize {
+            return JNI_FALSE;
+        }
+        vt.snapshot(scroll_offset.max(0) as usize)
+    };
     let meta = [
         snap.cols as i32,
         snap.rows as i32,
@@ -243,16 +246,11 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_termSnaps
         if snap.cursor_visible { 1 } else { 0 },
         snap.scrollback_len as i32,
     ];
-    if env.set_char_array_region(&out_glyphs, 0, &snap.glyphs).is_err() {
-        return JNI_FALSE;
-    }
-    if env.set_int_array_region(&out_fg, 0, &fg_i32).is_err() {
-        return JNI_FALSE;
-    }
-    if env.set_int_array_region(&out_bg, 0, &bg_i32).is_err() {
-        return JNI_FALSE;
-    }
-    if env.set_int_array_region(&out_meta, 0, &meta).is_err() {
+    if env.set_int_array_region(&out_glyphs, 0, &snap.glyphs).is_err()
+        || env.set_int_array_region(&out_fg, 0, &snap.fg).is_err()
+        || env.set_int_array_region(&out_bg, 0, &snap.bg).is_err()
+        || env.set_int_array_region(&out_meta, 0, &meta).is_err()
+    {
         return JNI_FALSE;
     }
     JNI_TRUE
@@ -305,6 +303,9 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_termDestr
     let mut st = state().lock().unwrap();
     st.terminals.remove(&term_id);
     st.remote_cursors.remove(&term_id);
+    if st.running_local == Some(term_id) {
+        st.running_local = None;
+    }
 }
 
 // =========================================================================
@@ -360,21 +361,7 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_localShel
     hosts_json: JString,
 ) {
     let raw = get_str(&mut env, &hosts_json);
-    if let Ok(vals) = serde_json::from_str::<Vec<serde_json::Value>>(&raw) {
-        let entries: Vec<HostEntry> = vals
-            .into_iter()
-            .map(|v| HostEntry {
-                name: v["name"].as_str().unwrap_or("").into(),
-                lan_ip: v["lan_ip"].as_str().map(Into::into),
-                tailscale_ip: v["tailscale_ip"].as_str().map(Into::into),
-                macs: v["macs"]
-                    .as_array()
-                    .map(|a| a.iter().filter_map(|x| x.as_str().map(Into::into)).collect())
-                    .unwrap_or_default(),
-                os: v["os"].as_str().unwrap_or("unknown").into(),
-                online: v["online"].as_bool().unwrap_or(false),
-            })
-            .collect();
+    if let Ok(entries) = serde_json::from_str::<Vec<HostEntry>>(&raw) {
         state().lock().unwrap().local_shell.set_hosts(entries);
     }
 }
@@ -387,13 +374,26 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_localShel
     line: JString,
 ) -> jstring {
     let cmd = get_str(&mut env, &line);
+    let _worker = LOCAL_COMMAND.lock().unwrap();
+    let mut shell = {
+        let mut st = state().lock().unwrap();
+        if !st.terminals.contains_key(&term_id) {
+            return ret_str(&mut env, "");
+        }
+        st.running_local = Some(term_id);
+        st.local_shell.clone()
+    };
+    let output = shell.execute(&cmd);
+    let prompt = shell.prompt_ansi();
     let mut st = state().lock().unwrap();
-    let output = st.local_shell.execute(&cmd);
-    let prompt = st.local_shell.prompt_ansi();
-    if let Some(vt) = st.terminals.get_mut(&term_id) {
-        vt.feed(output.as_bytes());
-        vt.feed(prompt.as_bytes());
+    if st.running_local.take() == Some(term_id) {
+        st.local_shell.publish(shell);
+        if let Some(vt) = st.terminals.get_mut(&term_id) {
+            vt.feed(output.as_bytes());
+            vt.feed(prompt.as_bytes());
+        }
     }
+    drop(st);
     ret_str(&mut env, &output)
 }
 
@@ -404,8 +404,8 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_localShel
     line: JString,
 ) -> jstring {
     let raw = get_str(&mut env, &line);
-    let st = state().lock().unwrap();
-    let (replace_start, items) = st.local_shell.complete(&raw);
+    let shell = state().lock().unwrap().local_shell.clone();
+    let (replace_start, items) = shell.complete(&raw);
     let json = serde_json::json!({
         "replace_start": replace_start,
         "items": items,
@@ -748,6 +748,16 @@ pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentClos
     if let Some(agent) = st.agents.get(&conn_id) {
         let _ = agent.close_shell(term_id.to_string());
     }
+}
+
+// The main thread can drain a disconnect while agentConnect is still returning.
+#[no_mangle]
+pub extern "system" fn Java_com_bastion_app_nativebridge_BastionNative_agentIsConnected(
+    _env: JNIEnv,
+    _class: JClass,
+    conn_id: jlong,
+) -> jboolean {
+    if state().lock().unwrap().agents.contains_key(&conn_id) { JNI_TRUE } else { JNI_FALSE }
 }
 
 #[no_mangle]

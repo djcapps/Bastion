@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag (for example, v1.0.0)"
+        description: "Existing tag with release checks (for example, v1.2.0)"
         required: true
 
 permissions:
@@ -78,10 +78,23 @@ jobs:
       - name: Check agent version against the tag
         shell: bash
         env:
-          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           version=$("target/${{ matrix.target }}/release/${{ matrix.bin }}" --version)
           test "$version" = "bastion-agent ${RELEASE_TAG#v}"
+
+      - name: Test Rust workspace, pairing portal and Bash session recovery
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        env:
+          BASTION_LOOPBACK_ONLY: '1'
+        run: |
+          cargo test --locked --workspace
+          source "$RUNNER_TEMP/cross/bin/activate"
+          python -m pip install websockets==17.4 cryptography==51.0.1
+          agent="target/${{ matrix.target }}/release/bastion-agent"
+          python scripts/test-pairing.py "$agent"
+          python scripts/test-session-resume.py "$agent"
 
       - name: Package release asset (Windows raw exe)
         if: matrix.archive == 'none'
@@ -103,6 +116,7 @@ jobs:
         with:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
+          if-no-files-found: error
 
   signing:
     runs-on: ubuntu-latest
@@ -121,12 +135,13 @@ jobs:
 
   android:
     needs: signing
-    if: needs.signing.outputs.configured == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+      - name: Test Play package verifier
+        run: python3 scripts/test-verify-play.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -139,9 +154,20 @@ jobs:
       - name: Build both JNI libraries
         run: |
           sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
-          cargo install --locked cargo-ndk
-          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" cargo ndk -P 28 -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build --locked --release -p bastion-core
-      - name: Sign and verify Android packages
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.2.12479018"
+          export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT" ANDROID_NDK="$ANDROID_NDK_ROOT"
+          bash scripts/build-rdp.sh
+          cargo install --locked cargo-ndk --version 4.1.2
+          cargo ndk -P 28 -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build --locked --release -p bastion-core
+      - name: Run Android unit tests and release lint
+        working-directory: android
+        run: bash gradlew testDebugUnitTest testTypingUnitTest testReleaseUnitTest lintRelease
+      - name: Build unsigned packages for verification
+        if: needs.signing.outputs.configured != 'true'
+        working-directory: android
+        run: bash gradlew assembleRelease bundleRelease
+      - name: Build signed Android packages
+        if: needs.signing.outputs.configured == 'true'
         working-directory: android
         env:
           BASTION_KEYSTORE_BASE64: ${{ secrets.BASTION_KEYSTORE_BASE64 }}
@@ -154,20 +180,39 @@ jobs:
           umask 077
           test -n "$BASTION_KEYSTORE_BASE64"
           printf '%s' "$BASTION_KEYSTORE_BASE64" | base64 --decode > "$BASTION_KEYSTORE_PATH"
-          bash gradlew testDebugUnitTest lintRelease assembleRelease bundleRelease
-          mkdir -p ../dist
-          cp app/build/outputs/apk/release/app-release.apk ../dist/bastion-android.apk
-          cp app/build/outputs/bundle/release/app-release.aab ../dist/bastion-android.aab
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify ../dist/bastion-android.apk
-          jarsigner -verify ../dist/bastion-android.aab
-          keytool -printcert -jarfile ../dist/bastion-android.aab
+          bash gradlew --no-daemon assembleRelease bundleRelease
+      - name: Verify Play APK and App Bundle
+        shell: bash
+        env:
+          BUNDLETOOL_JAR: ${{ runner.temp }}/bundletool-all-1.18.3.jar
+        run: |
+          curl -fsSL --retry 3 -o "$BUNDLETOOL_JAR" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $BUNDLETOOL_JAR" | sha256sum --check -
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release*.apk dist/bastion-android.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab dist/bastion-android.aab
+          python3 scripts/verify-play.py dist/bastion-android.apk dist/bastion-android.aab
+      - name: Verify APK signature and matching App Bundle signer
+        if: needs.signing.outputs.configured == 'true'
+        shell: bash
+        run: |
+          # Trust only the verified APK's public certificate. No private keys here.
+          trust=(-keystore "$RUNNER_TEMP/apk-certificate.p12" -storepass public)
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs-pem dist/bastion-android.apk |
+            keytool -importcert -noprompt -alias apk "${trust[@]}"
+          # Even strict verification can exit zero for a completely unsigned archive.
+          jarsigner -J-Duser.language=en -verify -strict "${trust[@]}" dist/bastion-android.aab apk |
+            grep -Fx 'jar verified.'
       - uses: actions/upload-artifact@v4
+        if: needs.signing.outputs.configured == 'true'
         with:
           name: android-signed
           path: dist/bastion-android.*
+          if-no-files-found: error
 
   publish:
-    needs: [build, android]
+    needs: [build, android, signing]
+    if: needs.signing.outputs.configured == 'true'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -184,8 +229,8 @@ jobs:
       - name: Prepare draft GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
-          name: Bastion ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: Bastion ${{ inputs.tag || github.ref_name }}
           draft: true
           generate_release_notes: true
           files: release-assets/*

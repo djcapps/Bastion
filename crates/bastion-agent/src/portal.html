@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bastion · This computer</title>
+<style>
+:root {color-scheme:dark;--line:#282e34;--muted:#acb6c1;--live:#63edac;--warn:#ffc26b}
+* {box-sizing:border-box}
+[hidden],.message:empty,#ttl:empty {display:none!important}
+body {background:#030405;color:white;margin:0 auto;max-width:1010px;padding:24px 22px 32px;font:15px/1.48 "Segoe UI",system-ui,sans-serif}
+header,.row,.phone,#status {display:flex;align-items:center;gap:12px}
+header {border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:24px}
+strong {font-size:16px;letter-spacing:.17em}
+small,dt,.mono {font:12px/1.5 "Cascadia Mono",Consolas,monospace;color:var(--muted)}
+small {font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+#status {margin-left:auto;gap:8px}
+#status::before {content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+main {display:grid;grid-template-columns:minmax(300px,388px) minmax(0,1fr);gap:24px;align-items:start}
+section {min-width:0;padding:22px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(152deg,#ffffff08,transparent 47%),#080a0c;box-shadow:inset 0 1px #ffffff0d}
+h1,h2,h3,p,dl {margin:0}
+h1,h2 {font-size:clamp(23px,3.1vw,30px);font-weight:550;line-height:1.18;letter-spacing:-.03em}
+h3 {font-size:16px;font-weight:600}
+h1,h2,dd,.phone>div,#state,p {overflow-wrap:anywhere}
+p {color:var(--muted);font-size:14px}
+section>*+*,details[open]>dl {margin-top:12px}
+section+section {margin-top:16px}
+#qr {aspect-ratio:1;border-radius:9px;background:white;overflow:hidden}
+#qr svg {width:100%;height:auto;display:block;shape-rendering:crispEdges}
+#state {display:grid;place-items:center;align-content:center;gap:8px;min-height:176px;padding:18px;border:1px solid var(--line);background:#07090b;border-radius:9px}
+#state svg {margin-bottom:6px;color:var(--muted)}
+#state.paired {border-color:#204534;background:#08130f}
+#state.paired svg,#status.live,.message {color:var(--live)}
+#state:not(.paired) .check,.paired .scan {display:none}
+#stateName {font-size:19px;font-weight:550;line-height:1.2}
+#state,#ttl,.message {text-align:center}
+.message {font-size:13px}
+button,summary {font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+button {min-height:46px;border:1px solid #424951;border-radius:8px;background:#12151a;color:#f3f6fa;padding:10px 16px}
+button:hover {border-color:#c3cbd1}
+:focus-visible {outline:2px solid var(--live);outline-offset:4px}
+button.primary {background:#fbfcfe;color:#090b0e;border-color:#fff}
+button.primary:hover {background:#dce2e8}
+.row>* {flex:1}
+button.remove {color:#ffa1a8;background:transparent;border-color:#60323a}
+button.remove:hover {background:#30161b;border-color:#ffa1a8}
+button:disabled {cursor:default;color:#82878d;background:#101214;border-color:var(--line)}
+summary {padding:10px 0;color:#dce2e8}
+dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:11px 16px;align-items:baseline}
+dd {text-align:right;margin:0;font-size:14px}
+details,.phone {border-top:1px solid var(--line);padding-top:8px}
+.phone {justify-content:space-between;padding:12px 0}
+.phone:last-child {padding-bottom:0}
+.phone button {flex:none}
+#how {min-height:42px}
+#phones {font-size:14px}
+#offline {margin-bottom:16px}
+#offline a {color:white;white-space:nowrap;margin-left:6px}
+#offline,.warn {color:var(--warn)}
+#access {max-width:510px;margin:4vh auto}
+#access details p {margin-top:8px}
+@media(max-width:760px) {
+  body {padding:18px 14px 32px;max-width:492px}
+  header {margin-bottom:18px;gap:8px}
+  main {grid-template-columns:1fr;gap:16px}
+  section {padding:17px}
+  .row {flex-wrap:wrap}
+  .row button {min-width:108px}
+  #qr {max-width:344px;margin-inline:auto}
+  #status {font-size:10px}
+  strong {font-size:14px}
+}
+</style>
+<header>
+  <svg width="27" height="27" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+    <path d="M8 8h13v10h6V8h10v10h6V8h13v29L32 60 8 37V8z" fill="white"/>
+    <path d="M20 26l9 7-9 7m13-1h10" stroke="#030405" stroke-width="4"/>
+  </svg>
+  <strong>BASTION</strong>
+  <small id="status" role="status">Starting</small>
+</header>
+<p id="offline" role="alert" hidden><span id="error"></span> <a href="/">Reload page</a></p>
+<section id="access" role="main" aria-labelledby="accessTitle">
+  <h1 id="accessTitle">Open Bastion Agent</h1>
+  <p>Launch Bastion Agent on this computer to open its private pairing page. Your saved phones keep their access.</p>
+  <details>
+    <summary>Connecting through SSH?</summary>
+    <p>Read the private link in the agent’s data folder. The default file is <code>~/.bastion/portal-9842.txt</code>. For a custom agent port, replace 9842 with that port.</p>
+    <p>If you forwarded a different local port, change only the port number in the link.</p>
+    <p>Keep the link private. Anyone with it can manage phone access while the agent is running.</p>
+  </details>
+</section>
+<main id="dashboard" hidden>
+  <section aria-labelledby="title">
+    <h1 id="title">Connect your phone</h1>
+    <p id="how">Open Bastion on Android and tap Scan QR code. Use the same network or VPN.</p>
+    <div id="qr" role="img" aria-label="One-time Bastion pairing code" hidden></div>
+    <div id="state" role="status">
+      <svg width="36" height="36" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path class="scan" d="M4 12V5h7m10 0h7v7m0 8v7h-7M4 20v7h7M8 16h16"/>
+        <g class="check"><circle cx="16" cy="16" r="13"/><path d="M10 16l4 4 8-9"/></g>
+      </svg>
+      <div id="stateName">Reading pairing status…</div>
+      <div id="stateDetail" class="mono"></div>
+    </div>
+    <div class="mono" id="ttl"></div>
+    <div class="row">
+      <button id="copy" class="primary" hidden disabled>Copy link</button>
+      <button id="renew" disabled>New code</button>
+    </div>
+    <p id="feedback" class="message" role="status"></p>
+    <p>Pair only a phone you trust. It can run commands on this computer using your account.</p>
+  </section>
+  <div>
+    <section>
+      <small>This computer</small>
+      <h2 id="host">Reading hardware…</h2>
+      <p id="spec"></p>
+      <dl>
+        <dt>Local network</dt><dd id="lan">—</dd>
+        <dt>Tailscale</dt><dd id="vpn">—</dd>
+        <dt>Remote desktop</dt><dd id="rdp">—</dd>
+      </dl>
+      <details>
+        <summary>Hardware and connection details</summary>
+        <dl>
+          <dt>Graphics</dt><dd id="gpu"></dd>
+          <dt>Shells</dt><dd id="shell"></dd>
+          <dt>Tools</dt><dd id="tools"></dd>
+          <dt>Runtimes</dt><dd id="runtime"></dd>
+          <dt>Agent ID</dt><dd class="mono" id="fingerprint"></dd>
+          <dt>RDP SHA-256</dt><dd class="mono" id="rdphash"></dd>
+        </dl>
+      </details>
+    </section>
+    <section>
+      <h3>Paired phones</h3>
+      <div id="phones" aria-live="polite">Checking…</div>
+      <p id="removed" class="message" role="status"></p>
+    </section>
+    <section>
+      <h3>After a restart</h3>
+      <p id="service">Checking startup settings…</p>
+      <button id="startup" disabled>Run at login</button>
+      <p id="startupResult" class="message" role="status"></p>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+// Keep the private link out of history and limit refreshes to this tab.
+const storageKey = "bastion.portal";
+let csrf = location.hash.slice(1);
+if (csrf) history.replaceState(null, "", location.pathname);
+if (!/^[a-f0-9]{64}$/.test(csrf)) csrf = "";
+try {
+  if (csrf) sessionStorage.setItem(storageKey, csrf);
+  else csrf = sessionStorage.getItem(storageKey) || "";
+} catch { /* Storage is optional for the initial launch. */ }
+const el = id => document.getElementById(id);
+const scanHelp = el("how").textContent;
+const nameOf = c => c.device_name.replace(/[\p{Cc}\p{Cf}]/gu," ").trim().slice(0,80) || "Unnamed phone";
+const phoneId = c => "ID " + c.pubkey_hex.slice(0,16).toUpperCase();
+let current = "", qrId = "", invite = "", expiry = 0, lastList = "";
+let online = false, autoStart = false, busy = false, pending = null;
+
+function show(id, value) {
+  const node = el(id);
+  if (node.textContent !== value) node.textContent = value;
+}
+function notice(id, value, warn = false) {
+  show(id, value);
+  el(id).classList.toggle("warn", warn);
+}
+function buttons() {
+  el("copy").hidden = !current;
+  el("renew").classList.toggle("primary", !current);
+  for (const button of document.querySelectorAll("button")) button.disabled = busy || !online;
+}
+function standby(title, help, name, detail, paired = false) {
+  if (current || !online) notice("feedback", "");
+  current = qrId = "";
+  expiry = 0;
+  el("qr").hidden = true;
+  el("qr").replaceChildren();
+  el("state").hidden = false;
+  el("state").classList.toggle("paired", paired);
+  show("title", title);
+  show("how", help);
+  show("stateName", name);
+  show("stateDetail", detail);
+  show("ttl", "");
+  show("renew", paired ? "Pair another phone" : "New code");
+  buttons();
+}
+function idle(expired) {
+  standby("Pair a phone", "Choose New code when you’re ready. Paired phones keep their access.",
+    expired ? "Code expired" : "No active code", expired ? "This link no longer works" : "One use · 10 minutes");
+}
+function tick() {
+  if (!current) return;
+  const sec = Math.ceil((expiry - Date.now()) / 1000);
+  if (sec <= 0) return idle(true);
+  show("ttl", "One use · " + Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2,"0") + " left");
+}
+function pairing(d) {
+  if (!d.pair_uri) {
+    const paired = invite && d.clients.find(c => c.invitation === invite);
+    if (paired) {
+      standby("Phone paired", "Keep the agent running. Your phone can reconnect without scanning again.",
+        nameOf(paired), phoneId(paired), true);
+    } else idle(d.expires_at_unix != null);
+    return;
+  }
+  // A suspended tab can receive its last status after the code has expired.
+  expiry = d.expires_at_unix * 1000;
+  if (!(expiry > Date.now())) return idle(true);
+  if (d.pair_uri !== current) {
+    const svg = new DOMParser().parseFromString(d.qr_svg, "image/svg+xml").documentElement;
+    if (svg.localName !== "svg") throw Error("Code unavailable");
+    el("qr").replaceChildren(document.importNode(svg,true));
+    el("qr").hidden = false;
+    el("state").hidden = true;
+    current = d.pair_uri;
+    qrId = d.qr_id;
+    invite = d.invitation;
+    notice("feedback", "");
+    notice("removed", "");
+    show("title", "Connect your phone");
+    show("how", scanHelp);
+    show("renew", "New code");
+  }
+  tick();
+}
+function phones(clients) {
+  const list = JSON.stringify(clients);
+  if (list === lastList) return;
+  lastList = list;
+  const view = el("phones");
+  view.replaceChildren();
+  if (!clients.length) view.textContent = "No phones paired yet.";
+  for (const client of clients) {
+    const row = document.createElement("div");
+    row.className = "phone";
+    const name = nameOf(client), id = phoneId(client);
+    const label = document.createElement("div");
+    label.textContent = name;
+    const key = document.createElement("div");
+    key.className = "mono";
+    key.textContent = id;
+    label.append(key);
+    const button = document.createElement("button");
+    button.textContent = "Revoke";
+    button.className = "remove";
+    button.setAttribute("aria-label", "Revoke " + name + " · " + id);
+    button.onclick = () => {
+      if (confirm("Revoke access for " + name + " (" + id + ")?\n\nIts Bastion shells will close. Remote Desktop uses a separate sign-in.")) {
+        update("revoke", {pubkey_hex:client.pubkey_hex, invitation:client.invitation || ""});
+      }
+    };
+    row.append(label,button);
+    view.append(row);
+  }
+}
+function startup(service) {
+  const missing = service.auto_start && service.installed === false;
+  autoStart = service.auto_start && !missing;
+  show("service", missing ? "The installed agent is missing. Reinstall it to restore automatic startup."
+    : autoStart ? "Bastion starts when you sign in. You can close this page."
+    : "Start Bastion when you sign in so your phones can reconnect.");
+  show("startup", missing ? "Repair startup" : autoStart ? "Turn off automatic startup" : "Run at login");
+}
+function render(d) {
+  online = true;
+  el("offline").hidden = true;
+  show("status", "Agent running");
+  el("status").className = "live";
+  show("host", d.host_name);
+  show("spec", [d.os_name, d.cpu_summary, d.ram_gb && d.ram_gb + " GiB"].filter(Boolean).join(" · "));
+  show("lan", d.lan_ip ? d.lan_ip + ":" + d.port : "—");
+  show("vpn", d.tailscale_ip || "—");
+  show("rdp", (d.rdp_port ? "Port " + d.rdp_port + " · " : "") + (d.rdp_fingerprint ? "Certificate found" : "Verify on first use"));
+  show("fingerprint", d.cert_fp);
+  show("rdphash", d.rdp_fingerprint || "—");
+  for (const [id, values] of Object.entries({gpu:d.gpus,shell:d.shells,tools:d.harnesses,runtime:d.runtimes}))
+    show(id, values.join(" · ") || "—");
+  pairing(d);
+  phones(d.clients);
+  startup(d.service);
+}
+function privatePage() {
+  if (csrf) {
+    try { sessionStorage.removeItem(storageKey); } catch { /* Storage is disabled. */ }
+    show("accessTitle", "Reopen Bastion Agent");
+  }
+  online = false;
+  current = csrf = "";
+  el("qr").replaceChildren();
+  el("dashboard").hidden = el("offline").hidden = true;
+  el("access").hidden = false;
+  show("status", "Private page");
+  el("status").className = "";
+}
+function unavailable(message) {
+  online = false;
+  show("error", message);
+  el("offline").hidden = false;
+  show("status", "Disconnected");
+  el("status").className = "warn";
+  standby("Pairing unavailable", "Keep the agent running on this computer. This page checks again automatically.",
+    "Waiting for agent", "Pairing controls paused");
+  show("service", "Startup settings unavailable.");
+  for (const id of ["removed", "startupResult"]) notice(id, "");
+}
+async function update(action = "status", data) {
+  if (!csrf || (data ? busy || !online : pending || document.hidden)) return;
+  // A phone action supersedes any status read already on its way back.
+  pending?.abort();
+  const controller = pending = new AbortController();
+  const timer = setTimeout(() => controller.abort(), data ? 30000 : 10000);
+  const label = action === "regen-qr" ? "feedback" : action === "revoke" ? "removed" : "startupResult";
+  busy = !!data;
+  if (busy) {
+    if (action === "regen-qr") standby("Connect your phone", scanHelp, "Creating code…", "");
+    else notice(label, "Working…");
+    buttons();
+  }
+  try {
+    const headers = {"X-Bastion-CSRF": csrf, "Content-Type":"application/json"};
+    if (!data && qrId) headers["X-Bastion-QR"] = qrId;
+    const response = await fetch("/api/" + action, {
+      method: data ? "POST" : "GET", cache: "no-store", signal: controller.signal,
+      headers, body: data ? JSON.stringify(data) : undefined
+    });
+    const result = await response.json();
+    if (pending !== controller) return;
+    if (response.status === 403) return privatePage();
+    if (!response.ok || !result.ok) {
+      const error = result.error || "Action failed. Try again.";
+      if (!data || response.status === 503) unavailable(error);
+      else notice(label, error, true);
+    } else if (action === "revoke") {
+      notice(label, result.removed ? "Phone access revoked." : "Pairing changed. Check the refreshed list.", !result.removed);
+    } else if (action === "install-service" || action === "uninstall-service") {
+      startup(result.service);
+      const matched = autoStart === (action === "install-service");
+      notice(label, matched ? "Startup settings saved." : "Startup didn’t change. Check your login settings.", !matched);
+    } else {
+      render(result);
+      if (action === "regen-qr" && current) notice(label, "New one-time code ready.");
+    }
+  } catch {
+    if (pending === controller) unavailable("Can’t reach the agent. Check that it’s running.");
+  } finally {
+    clearTimeout(timer);
+    if (pending === controller) {
+      pending = null;
+      busy = false;
+      buttons();
+      if (data && action !== "regen-qr") update();
+    }
+  }
+}
+el("copy").onclick = async () => {
+  tick();
+  const link = current;
+  if (!link) return;
+  try {
+    await navigator.clipboard.writeText(link);
+    if (link === current) notice("feedback", "Link copied. Keep it private.");
+  } catch {
+    if (link === current) notice("feedback", "Can’t copy the link. Scan the code or allow clipboard access.", true);
+  }
+};
+el("renew").onclick = () => update("regen-qr", {});
+el("startup").onclick = () => {
+  if (confirm(autoStart ? "Turn off Bastion at login?" : "Install Bastion for this user and start it at login?")) {
+    update(autoStart ? "uninstall-service" : "install-service", {});
+  }
+};
+window.addEventListener("hashchange", () => { if (location.hash) location.reload(); });
+if (csrf) {
+  el("access").hidden = true;
+  el("dashboard").hidden = false;
+  document.addEventListener("visibilitychange", () => { tick(); update(); });
+  update();
+  setInterval(update, 2000);
+  setInterval(tick, 500);
+} else privatePage();
+</script>
+</html>

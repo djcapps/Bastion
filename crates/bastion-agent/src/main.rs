@@ -3,6 +3,7 @@ mod gpu;
 mod config;
 mod host_os;
 mod portal;
+mod desktop;
 mod proxmox;
 mod pty;
 mod service;
@@ -28,6 +29,9 @@ use tokio_tungstenite::tungstenite::Message;
     about = "Connect this computer to the Bastion Android app. Run without arguments to open the pairing page."
 )]
 struct Cli {
+    /// Print bundled software licenses and exit without starting the agent
+    #[arg(long, exclusive = true)]
+    notices: bool,
     /// Use a separate agent identity and pairing store.
     #[arg(long, global = true)]
     data_dir: Option<std::path::PathBuf>,
@@ -44,7 +48,7 @@ enum Cmd {
         /// Port for the pairing page on 127.0.0.1
         #[arg(long, default_value_t = 9845)]
         portal_port: u16,
-        /// Print a pairing QR code valid for 60 minutes
+        /// Print a pairing QR code valid for 10 minutes
         #[arg(long)]
         pair: bool,
         /// Open the generated QR code in the system image viewer
@@ -54,7 +58,7 @@ enum Cmd {
         #[arg(long)]
         no_browser: bool,
     },
-    /// Print a new pairing QR code valid for 60 minutes
+    /// Print a new pairing QR code valid for 10 minutes
     Pair {
         #[arg(long, default_value_t = 9842)]
         port: u16,
@@ -80,10 +84,20 @@ enum Cmd {
     Status,
 }
 
+fn write_qr_image(path: &std::path::Path, code: &QrCode) -> Result<()> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    code.render::<image::Luma<u8>>()
+        .min_dimensions(512, 512)
+        .quiet_zone(true)
+        .build()
+        .write_to(&mut png, image::ImageFormat::Png)?;
+    config::atomic_write(path, png.get_ref())
+}
+
 async fn print_qr_pairing(identity: &config::AgentIdentity, port: u16, token: &str, open_qr: bool) {
     let snap = telemetry::collect_snapshot().await;
     let payload = portal::build_pair_payload_from_snapshot(identity, port, token.to_string(), &snap);
-    let uri = payload.to_uri();
+    let uri = payload.invitation();
     println!("\n=== BASTION PAIR: {} ===", payload.host_name);
     if let Ok(code) = QrCode::new(uri.as_bytes()) {
         let img = code
@@ -94,17 +108,10 @@ async fn print_qr_pairing(identity: &config::AgentIdentity, port: u16, token: &s
             .build();
         println!("{}", img);
 
-        // Also save a crisp high-contrast PNG for effortless phone camera scanning
-        let png_path = identity.data_dir.join("pair-qr.png");
-        let png = code
-            .render::<image::Luma<u8>>()
-            .min_dimensions(512, 512)
-            .quiet_zone(true)
-            .build();
-        if png.save(&png_path).is_ok() {
-            println!("QR Image:    {}", png_path.display());
-            if open_qr {
-                open_target(&png_path.to_string_lossy());
+        if open_qr {
+            let path = identity.data_dir.join("pair-qr.png");
+            if let Err(error) = write_qr_image(&path, &code).and_then(|_| open_target(&path.to_string_lossy())) {
+                eprintln!("Cannot open QR image: {error:#}");
             }
         }
     }
@@ -122,26 +129,27 @@ async fn print_qr_pairing(identity: &config::AgentIdentity, port: u16, token: &s
     );
     println!("URI ({}B):   {}", uri.len(), uri);
     println!(
-        "Fingerprint: {}  |  Expires in 60 min\n",
+        "Fingerprint: {}  |  Expires in 10 min\n",
         &identity.cert_sha256[..16]
     );
 }
 
-fn open_target(target: &str) {
+fn open_target(target: &str) -> Result<()> {
     #[cfg(target_os = "windows")]
     {
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", target])
-            .spawn();
+        std::process::Command::new("cmd")
+            .args(["/D", "/C", "start", "", target])
+            .spawn()?;
     }
     #[cfg(target_os = "macos")]
     {
-        let _ = std::process::Command::new("open").arg(target).spawn();
+        std::process::Command::new("open").arg(target).spawn()?;
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = std::process::Command::new("xdg-open").arg(target).spawn();
+        std::process::Command::new("xdg-open").arg(target).spawn()?;
     }
+    Ok(())
 }
 
 async fn is_port_listening(port: u16) -> bool {
@@ -162,48 +170,58 @@ async fn run_serve(
     open_qr: bool,
     open_browser: bool,
 ) -> Result<()> {
-    if is_port_listening(port).await && is_port_listening(portal_port).await {
-        // A scheduled start can overlap a manually launched agent. Keep its current QR usable.
+    // Claim the agent port before publishing a new portal link. A scheduled
+    // start can overlap a manual launch and must leave the live link intact.
+    let loopback = config::loopback_only();
+    let address = if loopback { "127.0.0.1" } else { "0.0.0.0" };
+    let bind_addr = format!("{address}:{port}");
+    let show_qr = async || -> Result<()> {
         if pair || open_qr {
-            config::generate_pair_token(3600)?;
+            let token = config::pair_token(pair, config::INVITATION_TTL)?.token;
+            print_qr_pairing(&identity, port, &token, open_qr).await;
         }
-        let url = format!("http://127.0.0.1:{portal_port}");
-        println!("bastion-agent is already running on port {port}. Pairing UI: {url}");
-        if open_browser {
-            open_target(&url);
-        }
-        return Ok(());
+        Ok(())
+    };
+    if is_port_listening(port).await {
+        let link = portal::Link::read(&identity.data_dir, port, portal_port)?;
+        anyhow::ensure!(
+            is_port_listening(link.port).await,
+            "Agent port {port} is in use, but its pairing page is unavailable."
+        );
+        show_qr().await?;
+        println!("bastion-agent is already running on port {port}.");
+        return link.present(&identity.data_dir, port, open_browser);
     }
-
-    let store = config::load_store()?;
-    if pair || store.clients.is_empty() {
-        let token = config::generate_pair_token(3600)?;
-        print_qr_pairing(&identity, port, &token, open_qr).await;
-    }
+    let listener = TcpListener::bind(&bind_addr).await?;
+    show_qr().await?;
 
     // The pairing page listens only on loopback.
     let sessions = Arc::new(pty::PtyManager::default());
     let sweeper = sessions.clone();
+    let dir = identity.data_dir.clone();
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
             sweeper.reap();
+            portal::expire_launcher(&dir, port);
         }
     });
-    let actual_portal = portal::start_portal(identity.clone(), port, portal_port, sessions.clone()).await.ok();
-    if let Some(pp) = actual_portal {
-        let url = format!("http://127.0.0.1:{}", pp);
-        println!("Pairing UI:  {}", url);
-        if open_browser {
-            open_target(&url);
+    match portal::start_portal(identity.clone(), port, portal_port, sessions.clone()).await {
+        Ok(link) => {
+            if let Err(error) = link.present(&identity.data_dir, port, open_browser) {
+                eprintln!("Could not open pairing page: {error:#}");
+            }
         }
+        Err(error) => eprintln!("Local pairing page unavailable: {error:#}"),
     }
 
-    // Advertise on LAN via mDNS (best-effort)
-    let _mdns = advertise_mdns(&config::hostname_str(), port, &identity.cert_sha256);
+    let _mdns = if loopback {
+        None
+    } else {
+        advertise_mdns(&config::hostname_str(), port, &identity.cert_sha256)
+    };
+    tokio::spawn(desktop::load_listener());
 
-    let bind_addr = format!("0.0.0.0:{}", port);
-    let listener = TcpListener::bind(&bind_addr).await?;
     let acceptor = TlsAcceptor::from(identity.tls_config.clone());
     println!(
         "bastion-agent listening on wss://{} (cert {}...)",
@@ -226,14 +244,18 @@ async fn run_serve(
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
+    if cli.notices {
+        print!("{}", include_str!("../THIRD-PARTY-NOTICES.txt"));
+        return Ok(());
+    }
     if let Some(dir) = cli.data_dir {
         std::env::set_var("BASTION_DATA_DIR", dir);
     }
-    let identity = Arc::new(config::load_or_create_identity()?);
+    let identity = Arc::new(config::load_or_create_identity(cli.cmd.is_none())?);
 
     match cli.cmd {
         // Opening the binary directly starts the agent and shows its pairing page.
-        None => run_serve(identity, 9842, 9845, true, false, true).await,
+        None => run_serve(identity, 9842, 9845, false, false, true).await,
         Some(Cmd::Install { port, portal_port }) => {
             let st = service::install_service(port, portal_port)?;
             println!("Installed:   {}", st.binary_path);
@@ -280,14 +302,12 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Some(Cmd::Pair { port, portal_port, open_qr, open_portal }) => {
-            let token = config::generate_pair_token(3600)?;
-            print_qr_pairing(&identity, port, &token, open_qr).await;
+            let token = config::generate_pair_token(config::INVITATION_TTL)?;
+            if !open_portal || open_qr {
+                print_qr_pairing(&identity, port, &token, open_qr).await;
+            }
             if open_portal {
-                if is_port_listening(portal_port).await {
-                    open_target(&format!("http://127.0.0.1:{}", portal_port));
-                } else {
-                    return run_serve(identity, port, portal_port, false, false, true).await;
-                }
+                return run_serve(identity, port, portal_port, false, false, true).await;
             }
             Ok(())
         }
@@ -301,14 +321,26 @@ async fn main() -> Result<()> {
 fn advertise_mdns(host_name: &str, port: u16, fp: &str) -> Option<mdns_sd::ServiceDaemon> {
     let mdns = mdns_sd::ServiceDaemon::new().ok()?;
     let service_type = "_bastion._tcp.local.";
-    let host_fqdn = format!("{}.local.", host_name.replace(' ', "-"));
+    let host_fqdn = format!("bastion-{}.local.", fp.get(..16)?);
     let props = [("fp", &fp[..16.min(fp.len())]), ("os", std::env::consts::OS)];
     let info = mdns_sd::ServiceInfo::new(service_type, host_name, &host_fqdn, "", port, &props[..]).ok()?;
-    let _ = mdns.register(info);
+    mdns.register(info.enable_addr_auto()).ok()?;
     Some(mdns)
 }
 
+const ACCESS_REVOKED: &str = "Device access revoked. Pair again.";
+
+// A lagged receiver may have missed its own key, so disconnect in that case too.
+async fn wait_for_revocation(rx: &mut tokio::sync::broadcast::Receiver<String>, owner: &str) {
+    while let Ok(key) = rx.recv().await {
+        if key == owner {
+            break;
+        }
+    }
+}
+
 async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor, pty_mgr: Arc<pty::PtyManager>) -> Result<()> {
+    tcp.set_nodelay(true)?;
     let tls_stream = acceptor.accept(tcp).await?;
     let ws = tokio_tungstenite::accept_async(tls_stream).await?;
     let (mut sink, mut stream) = ws.split();
@@ -376,7 +408,15 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor, pty_mgr: Arc<p
             return Ok(());
         }
         Ok(owner) => {
-            let snap = telemetry::authenticated_snapshot().await;
+            let snap = tokio::select! {
+                biased;
+                _ = wait_for_revocation(&mut revoke_rx, &owner) => {
+                    let err = ServerMsg::AuthError { message: ACCESS_REVOKED.into() };
+                    sink.send(Message::Text(serde_json::to_string(&err)?.into())).await?;
+                    return Ok(());
+                }
+                snap = telemetry::authenticated_snapshot() => snap,
+            };
             let ok = ServerMsg::AuthOk {
                 host_name: snap.host_name.clone(),
                 snapshot: snap,
@@ -421,14 +461,9 @@ async fn handle_connection(tcp: TcpStream, acceptor: TlsAcceptor, pty_mgr: Arc<p
         let frame = tokio::select! {
             biased;
             _ = stopped.changed() => break,
-            revoked = revoke_rx.recv() => {
-                match revoked {
-                    Ok(key) if key != owner => continue,
-                    _ => {
-                        let _ = out_tx.send(ServerMsg::AuthError { message: "Device access revoked. Pair again.".into() });
-                        break;
-                    }
-                }
+            _ = wait_for_revocation(&mut revoke_rx, &owner) => {
+                let _ = out_tx.send(ServerMsg::AuthError { message: ACCESS_REVOKED.into() });
+                break;
             }
             incoming = stream.next() => match incoming {
                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
